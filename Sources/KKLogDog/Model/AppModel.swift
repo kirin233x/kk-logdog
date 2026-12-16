@@ -105,13 +105,16 @@ final class AppModel: ObservableObject {
     init() {
         let cap = UserDefaults.standard.integer(forKey: "capacity")
         store = LogStore(capacity: cap > 0 ? cap : 1_000_000)
-        selectedUDID = UserDefaults.standard.string(forKey: "lastUDID")
+        // 直接初始化底层存储：在 init 里给 @Published 赋值会触发 didSet（启动多余的会话）
+        _selectedUDID = Published(initialValue: UserDefaults.standard.string(forKey: "lastUDID"))
+        var f = LogFilter()
         if let q = UserDefaults.standard.string(forKey: "lastQuery") {
-            filter.query = q
+            f.query = q
         }
         if let raw = UserDefaults.standard.object(forKey: "lastLevel") as? Int, let l = LogLevel(rawValue: UInt8(raw)) {
-            filter.minLevel = l
+            f.minLevel = l
         }
+        _filter = Published(initialValue: f)
         compileFilter()
 
         if DemoFeeder.isEnabled {

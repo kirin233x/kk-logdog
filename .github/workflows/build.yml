@@ -26,17 +26,21 @@ jobs:
         continue-on-error: true
         run: |
           set -x
+          defaults delete com.kk.logdog || true
           open -n build/KKLogDog.app --args --demo
-          sleep 10
+          sleep 15
+          pgrep -x KKLogDog || echo "!!! KKLogDog not running"
           screencapture -x build/screenshot-1.png
           pkill -x KKLogDog || true
           sleep 1
           defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
+          defaults write com.kk.logdog AppleInterfaceStyle Dark
           open -n build/KKLogDog.app --args --demo
           sleep 10
           screencapture -x build/screenshot-2.png
           pkill -x KKLogDog || true
           ls -la build
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i kklogdog && head -80 ~/Library/Logs/DiagnosticReports/*KKLogDog* || true
           # 把缩小后的截图以 base64 打进日志，便于无法下载 artifact 时查看
           for f in build/screenshot-*.png; do
             sips -Z 1600 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null

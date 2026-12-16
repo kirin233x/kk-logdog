@@ -27,7 +27,6 @@ struct LogTableView: NSViewRepresentable {
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.focusRingType = .none
         table.selectionHighlightStyle = .regular
-        table.floatsGroupRows = false
         table.autosaveName = "LogTable"
         table.autosaveTableColumns = true
 
@@ -133,10 +132,6 @@ struct LogTableView: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { model.filtered.count }
 
-        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-            model.entry(atRow: row)?.kind == .marker
-        }
-
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
             let id = NSUserInterfaceItemIdentifier("row")
             let rv = (tableView.makeView(withIdentifier: id, owner: nil) as? LogRowView) ?? {
@@ -152,17 +147,33 @@ struct LogTableView: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard let e = model.entry(atRow: row) else { return nil }
 
+            guard let colID = tableColumn?.identifier, let col = Column(rawValue: colID.rawValue) else { return nil }
             if e.kind == .marker {
-                let id = NSUserInterfaceItemIdentifier("marker")
-                let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? TextCell) ?? TextCell(id: id)
-                cell.label.alignment = .center
-                cell.label.font = NSFont.systemFont(ofSize: Theme.fontSize - 0.5, weight: .semibold)
-                cell.label.textColor = Theme.markerFG
-                cell.label.stringValue = "\(e.timeText)   \(e.message)"
+                // 标记行（断开/重连等）：时间列 + 消息列醒目显示，其它列留空
+                let cell = (tableView.makeView(withIdentifier: colID, owner: nil) as? TextCell) ?? TextCell(id: colID)
+                let label = cell.label
+                label.toolTip = nil
+                switch col {
+                case .time:
+                    label.font = Theme.mono()
+                    label.textColor = Theme.markerFG
+                    label.stringValue = e.timeText
+                case .message:
+                    label.attributedStringValue = NSAttributedString(string: e.message, attributes: [
+                        .font: NSFont.systemFont(ofSize: Theme.fontSize, weight: .semibold),
+                        .foregroundColor: Theme.markerFG,
+                    ])
+                case .level:
+                    label.font = NSFont.systemFont(ofSize: Theme.fontSize, weight: .bold)
+                    label.textColor = Theme.markerFG
+                    label.alignment = .center
+                    label.stringValue = "◆"
+                default:
+                    label.stringValue = ""
+                }
                 return cell
             }
 
-            guard let colID = tableColumn?.identifier, let col = Column(rawValue: colID.rawValue) else { return nil }
             if col == .level {
                 let id = NSUserInterfaceItemIdentifier("levelCell")
                 let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? LevelCell) ?? LevelCell(id: id)
@@ -423,11 +434,6 @@ final class LogRowView: NSTableRowView {
         } else {
             super.drawBackground(in: dirtyRect)
         }
-    }
-
-    override var isGroupRowStyle: Bool {
-        get { false }
-        set {}
     }
 }
 
