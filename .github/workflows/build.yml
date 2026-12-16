@@ -27,14 +27,14 @@ jobs:
         run: |
           set -x
           defaults delete com.kk.logdog || true
+          # 首次启动 ad-hoc 签名的 App 时系统会先做安全扫描，可能较慢，最多等 90 秒
           open -n build/KKLogDog.app --args --demo
-          sleep 15
-          pgrep -x KKLogDog || echo "!!! KKLogDog not running"
+          for i in $(seq 1 45); do pgrep -x KKLogDog && break; sleep 2; done
+          sleep 8
           screencapture -x build/screenshot-1.png
           pkill -x KKLogDog || true
           sleep 1
           defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
-          defaults write com.kk.logdog AppleInterfaceStyle Dark
           open -n build/KKLogDog.app --args --demo
           sleep 10
           screencapture -x build/screenshot-2.png
