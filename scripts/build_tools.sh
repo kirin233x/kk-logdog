@@ -159,7 +159,9 @@ for t in "$OUT"/*; do
   if command -v otool >/dev/null; then
     lipo -info "$t"
     # 只允许依赖系统库
-    if otool -L "$t" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/)'; then
+    # otool -L 对通用二进制会输出每个架构的标题行（不以空白开头），只检查依赖行
+    otool -L "$t" | grep -E '^\s' | sort -u
+    if otool -L "$t" | grep -E '^\s' | grep -vE '^\s+(/usr/lib/|/System/)'; then
       echo "错误：$t 依赖了非系统库"; exit 1
     fi
     otool -l "$t" | grep -A3 LC_BUILD_VERSION | grep minos | sort -u
