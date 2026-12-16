@@ -3,10 +3,23 @@ import SwiftUI
 import LogDogCore
 
 enum Theme {
+    private static var colorCounter = 0
+
+    /// 深浅色自适应颜色。必须给名字：匿名动态颜色在 CoreText 拷贝属性时会变成 nil 导致崩溃。
     static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { ap in
+        colorCounter += 1
+        return NSColor(name: NSColor.Name("kk.logdog.color.\(colorCounter)")) { ap in
             ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }
+    }
+
+    /// 在指定外观下解析出静态颜色（自绘时使用）
+    static func resolved(_ c: NSColor, for appearance: NSAppearance) -> NSColor {
+        var out = c
+        appearance.performAsCurrentDrawingAppearance {
+            out = c.usingColorSpace(.sRGB) ?? c
+        }
+        return out
     }
 
     static func hex(_ v: UInt32, _ a: CGFloat = 1) -> NSColor {
@@ -25,7 +38,7 @@ enum Theme {
     static let markerBG = dynamic(light: hex(0xE8F0FE), dark: hex(0x22324A))
     static let markerFG = dynamic(light: hex(0x1A56DB), dark: hex(0x8AB4F8))
 
-    static func levelColor(_ l: LogLevel) -> NSColor {
+    private static func makeLevelColor(_ l: LogLevel) -> NSColor {
         switch l {
         case .debug: return dynamic(light: hex(0x8250DF), dark: hex(0xB392F0))
         case .info: return dynamic(light: hex(0x0969DA), dark: hex(0x79B8FF))
@@ -37,7 +50,7 @@ enum Theme {
     }
 
     /// 级别徽章背景
-    static func levelBadge(_ l: LogLevel) -> NSColor {
+    private static func makeLevelBadge(_ l: LogLevel) -> NSColor {
         switch l {
         case .debug: return dynamic(light: hex(0x8250DF, 0.12), dark: hex(0xB392F0, 0.16))
         case .info: return dynamic(light: hex(0x0969DA, 0.12), dark: hex(0x79B8FF, 0.16))
@@ -49,7 +62,7 @@ enum Theme {
     }
 
     /// 整行淡淡的底色（仅 warning 以上）
-    static func rowTint(_ l: LogLevel) -> NSColor? {
+    private static func makeRowTint(_ l: LogLevel) -> NSColor? {
         switch l {
         case .warning: return dynamic(light: hex(0xFFF8C5, 0.55), dark: hex(0xFFD33D, 0.05))
         case .error: return dynamic(light: hex(0xFFEBE9, 0.7), dark: hex(0xFF7B72, 0.08))
@@ -59,14 +72,25 @@ enum Theme {
     }
 
     /// 消息文字颜色：错误类整行着色，类似 logcat
-    static func messageColor(for l: LogLevel) -> NSColor {
+    private static func makeMessageColor(_ l: LogLevel) -> NSColor {
         switch l {
-        case .error, .fault: return levelColor(.error)
-        case .warning: return levelColor(.warning)
+        case .error, .fault: return makeLevelColor(.error)
+        case .warning: return makeLevelColor(.warning)
         case .debug: return dynamic(light: hex(0x57606A), dark: hex(0x9DA5B4))
         default: return messageColor
         }
     }
+
+    // 预先生成，避免每个单元格都创建新颜色对象
+    private static let levelColors = LogLevel.allCases.map(makeLevelColor)
+    private static let levelBadges = LogLevel.allCases.map(makeLevelBadge)
+    private static let rowTints = LogLevel.allCases.map(makeRowTint)
+    private static let messageColors = LogLevel.allCases.map(makeMessageColor)
+
+    static func levelColor(_ l: LogLevel) -> NSColor { levelColors[Int(l.rawValue)] }
+    static func levelBadge(_ l: LogLevel) -> NSColor { levelBadges[Int(l.rawValue)] }
+    static func rowTint(_ l: LogLevel) -> NSColor? { rowTints[Int(l.rawValue)] }
+    static func messageColor(for l: LogLevel) -> NSColor { messageColors[Int(l.rawValue)] }
 
     // 进程名按哈希取稳定颜色，方便一眼区分
     private static let processPalette: [NSColor] = [

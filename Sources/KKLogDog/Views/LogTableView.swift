@@ -484,6 +484,7 @@ final class TextCell: NSView {
 
 /// 级别徽章
 final class LevelCell: NSView {
+    static let font = NSFont.monospacedSystemFont(ofSize: Theme.fontSize - 1, weight: .bold)
     var level: LogLevel = .notice { didSet { if level != oldValue { needsDisplay = true } } }
 
     init(id: NSUserInterfaceItemIdentifier) {
@@ -496,11 +497,12 @@ final class LevelCell: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let size: CGFloat = min(bounds.height - 4, 18)
         let r = NSRect(x: floor((bounds.width - size) / 2), y: floor((bounds.height - size) / 2), width: size, height: size)
-        Theme.levelBadge(level).setFill()
+        let ap = effectiveAppearance
+        Theme.resolved(Theme.levelBadge(level), for: ap).setFill()
         NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: Theme.fontSize - 1, weight: .bold),
-            .foregroundColor: Theme.levelColor(level),
+            .font: Self.font,
+            .foregroundColor: Theme.resolved(Theme.levelColor(level), for: ap),
         ]
         let s = level.letter as NSString
         let ts = s.size(withAttributes: attrs)
