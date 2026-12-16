@@ -15,33 +15,37 @@
 |---|---|---|
 | UI 外壳 | SwiftUI | 原生、轻量，工具栏/弹窗/设置写起来快 |
 | 日志表格 | AppKit `NSTableView` | 行复用 + 固定行高，只渲染可见行；追加时 `noteNumberOfRowsChanged`，百万行也流畅（SwiftUI `List`/`Table` 做不到） |
-| 设备通信 | `idevicesyslog`（libimobiledevice） | 成熟稳定，新版走 os_trace_relay，带微秒时间戳 |
+| 设备通信 | 内置 `idevicesyslog`（libimobiledevice，静态编译进 App） | 成熟稳定，新版走 os_trace_relay，带微秒时间戳；用户无需安装任何依赖 |
 | 插拔检测 | 直连 `/var/run/usbmuxd` socket 的 Listen 协议 | 事件驱动，零轮询 |
 | 存储 | 分块追加存储（8192 行/块） | 快照只复制块索引，后台过滤与前台追加互不阻塞；超容量整块淘汰 |
 | 过滤 | 字节级解析 + 字节级子串匹配，`concurrentPerform` 并行 | 不用正则解析行，百万行全量重筛在几百毫秒内 |
 
 App 体积只有几 MB，无任何第三方 Swift 依赖。
 
-## 安装
+## 安装（下载 DMG 即可，无需安装任何其他东西）
+
+App 已**内置** `idevicesyslog / ideviceinfo / idevice_id / idevicepair / ideviceinstaller`（CI 从源码静态编译，arm64 + x86_64 通用，macOS 13+，只依赖系统库），不需要 Homebrew。
+
+1. 打开仓库的 **Actions** → 最新一次 `build` → 底部 Artifacts 下载 `KKLogDog-xxx-dmg`（GitHub 会套一层 zip，解压得到 `.dmg`）
+   - 或者推送一个 `v*` 标签（如 `v1.0.0`），CI 会自动创建 **Release** 并直接附上 `.dmg`
+2. 打开 DMG，把 KKLogDog 拖到「应用程序」
+3. 因为是 ad-hoc 自签名，首次打开前在终端执行一次：
+   ```bash
+   xattr -cr /Applications/KKLogDog.app
+   ```
+   （或 系统设置 → 隐私与安全性 → 仍要打开）
+4. 数据线连接 iPhone，手机上点「信任此电脑」
+
+没有设备也可以先试用界面：`open /Applications/KKLogDog.app --args --demo`
+
+### 本地构建（可选）
 
 ```bash
-# 1. 依赖（idevicesyslog / ideviceinfo / ideviceinstaller）
-brew install libimobiledevice ideviceinstaller
-
-# 2. 构建（需要 Xcode 或 Command Line Tools，macOS 13+）
-make app          # 生成 build/KKLogDog.app（本机架构，已 ad-hoc 签名）
-make install      # 拷贝到 /Applications
+make dmg      # 从源码编译内置工具（首次约 5~10 分钟）→ 通用 App → build/KKLogDog-x.y.z.dmg
+make app      # 只构建 App；没有 build/tools 时会使用 Homebrew 安装的 libimobiledevice
 ```
 
-也可以直接从 GitHub Actions 的构建产物下载 `KKLogDog.zip`（通用二进制）。因为是 ad-hoc 签名，首次打开前执行：
-
-```bash
-xattr -cr /Applications/KKLogDog.app
-```
-
-> 第一次连接 iPhone 需要在手机上点「信任此电脑」。
-
-没有设备也可以先试用界面：`open build/KKLogDog.app --args --demo`
+内置工具的版本：libimobiledevice 1.4.0（含 os_trace 内存泄漏修复补丁）、ideviceinstaller 1.2.0、libplist 2.8.1、libusbmuxd 2.1.1、libimobiledevice-glue 1.3.3、libtatsu 1.1.1、mbedtls 3.6.8、libzip 1.12.1。
 
 ## 过滤语法
 
@@ -102,5 +106,5 @@ Tests/                   解析/过滤/存储单元测试
 ## 常见问题
 
 - **一直显示「等待设备连接」**：确认 `idevice_id -l` 能列出设备；未信任时手机上会弹「信任此电脑」。
-- **找不到 idevicesyslog**：在 设置（⌘,）里填写工具目录，例如 `/opt/homebrew/bin`。
-- **App 列表为空**：需要 `ideviceinstaller`；没有也不影响按进程名筛选（「日志中的进程」页）。
+- **想用自己的 libimobiledevice 版本**：在 设置（⌘,）里填写工具目录，例如 `/opt/homebrew/bin`，会优先于内置版本。
+- **App 列表为空**：多半是设备还没信任，信任后在设备菜单点「重新读取 App 列表」；不影响按进程名筛选（「日志中的进程」页）。
