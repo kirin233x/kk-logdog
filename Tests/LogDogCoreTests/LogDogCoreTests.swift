@@ -199,3 +199,48 @@ final class StoreTests: XCTestCase {
         measure { _ = s.filter(f) }
     }
 }
+
+final class FinderTests: XCTestCase {
+    func testPlainCaseInsensitive() throws {
+        let f = try TextFinder(query: "http")
+        XCTAssertTrue(f.matches(LogEntry(process: "A", message: "GET HTTP 200")))
+        XCTAssertFalse(f.matches(LogEntry(process: "A", message: "nothing")))
+        XCTAssertTrue(f.matches(LogEntry(process: "httpd", message: "x")))
+        XCTAssertEqual(f.ranges(in: "http HTTP xhttp").map(\.location), [0, 5, 11])
+    }
+
+    func testCaseSensitiveAndChinese() throws {
+        let f = try TextFinder(query: "Error", caseSensitive: true)
+        XCTAssertFalse(f.matchText("error"))
+        XCTAssertTrue(f.matchText("an Error"))
+        let c = try TextFinder(query: "登录")
+        XCTAssertEqual(c.ranges(in: "用户登录成功，再次登录").map(\.location), [2, 9])
+    }
+
+    func testRegex() throws {
+        let f = try TextFinder(query: "id=\\d+", regex: true)
+        XCTAssertEqual(f.ranges(in: "id=12 id=x id=3").count, 2)
+        XCTAssertThrowsError(try TextFinder(query: "([", regex: true))
+    }
+
+    func testSearchKeepsOrderAndParallel() throws {
+        var s = LogStore()
+        s.append(contentsOf: (0..<100_000).map { LogEntry(message: $0 % 7 == 0 ? "hit \($0)" : "miss") })
+        let f = try TextFinder(query: "HIT")
+        let seqs = Array(s.seqRange)
+        let r = f.search(seqs[...], in: s)
+        XCTAssertEqual(r.count, (100_000 + 6) / 7)
+        XCTAssertEqual(r, r.sorted())
+        XCTAssertEqual(f.search(seqs[10..<20], in: s), [14])
+    }
+}
+
+final class DeviceErrorTests: XCTestCase {
+    func testTranslate() {
+        XCTAssertEqual(DeviceErrors.translate("ERROR: Could not connect to lockdownd: -17"), DeviceErrors.lockdownHint(-17))
+        XCTAssertTrue(DeviceErrors.translate("ERROR: Could not connect to lockdownd: -19")!.contains("信任"))
+        XCTAssertNil(DeviceErrors.translate("Waiting for device with UDID 1234 to become available..."))
+        XCTAssertNil(DeviceErrors.translate("[connected:00008030]"))
+        XCTAssertNotNil(DeviceErrors.translate("ERROR: Could not start service com.apple.os_trace_relay."))
+    }
+}

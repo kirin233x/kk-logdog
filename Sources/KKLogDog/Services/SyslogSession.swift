@@ -154,6 +154,7 @@ final class SyslogSession: @unchecked Sendable {
             case .status(let connected, _):
                 onDeviceStatus?(connected)
                 reportedRunning = connected
+                if connected { lastErrorText = nil }
                 onState?(connected ? .running : .waiting("设备已断开，等待重新连接…"))
             }
         }
@@ -171,9 +172,14 @@ final class SyslogSession: @unchecked Sendable {
     private func onStateRunningOnce() {
         if !reportedRunning {
             reportedRunning = true
+            lastErrorText = nil
             onState?(.running)
         }
     }
+
+    /// 最近一次展示的错误（避免重复刷屏）
+    private var lastErrorText: String?
+    private var lastErrorTime: Date = .distantPast
 
     private func handleStderr(_ text: String) {
         stderrCarry += text
@@ -184,12 +190,23 @@ final class SyslogSession: @unchecked Sendable {
             if line.hasPrefix("Waiting for device") {
                 reportedRunning = false
                 onState?(.waiting("等待设备连接…"))
-            } else if line.localizedCaseInsensitiveContains("pairing") || line.localizedCaseInsensitiveContains("trust") {
-                reportedRunning = false
-                onState?(.waiting("请在 iPhone 上点击「信任此电脑」"))
-            } else if line.hasPrefix("ERROR") || line.localizedCaseInsensitiveContains("could not") {
-                onState?(.waiting(line))
+                continue
             }
+            // "Could not start logger" 只是笼统的结果，真正原因在它前面的 ERROR 行
+            if line.hasPrefix("Could not start logger"), lastErrorText != nil,
+               Date().timeIntervalSince(lastErrorTime) < 5 {
+                continue
+            }
+            guard let msg = DeviceErrors.translate(line) else { continue }
+            reportedRunning = false
+            onState?(.failed(msg))
+            if msg != lastErrorText || Date().timeIntervalSince(lastErrorTime) > 30 {
+                // 同时作为标记行写进日志，带原始输出，方便排查
+                let detail = msg == line ? msg : "\(msg)\n原始输出：\(line)"
+                onEntries?([.marker("⚠️ " + detail)])
+            }
+            lastErrorText = msg
+            lastErrorTime = Date()
         }
         if stderrCarry.count > 8192 { stderrCarry = "" }
     }
@@ -198,7 +215,12 @@ final class SyslogSession: @unchecked Sendable {
         teardown(terminate: false)
         if let p = decoder.flush() { onEntries?([p]) }
         guard !stopped else { return }
-        onState?(.waiting("idevicesyslog 已退出（\(status)），\(Int(restartDelay)) 秒后重启…"))
+        if let err = lastErrorText, Date().timeIntervalSince(lastErrorTime) < 10 {
+            // 保留真正的错误原因，只补充“正在重试”
+            onState?(.failed("\(err)（\(Int(restartDelay)) 秒后重试）"))
+        } else {
+            onState?(.waiting("idevicesyslog 已退出（\(status)），\(Int(restartDelay)) 秒后重启…"))
+        }
         scheduleRestart(after: restartDelay)
         restartDelay = min(restartDelay * 2, 5)
     }

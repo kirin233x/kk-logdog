@@ -12,13 +12,19 @@ struct DeviceInfo: Identifiable, Hashable {
     var id: String { udid }
     var connected: Bool { usb || wifi }
 
-    var displayName: String { name ?? shortUDID }
+    /// 用户给手机起的名字；没读到时用机型名
+    var displayName: String { name ?? modelName ?? shortUDID }
+
+    /// 市场名称，例如 iPhone16,1 → iPhone 15 Pro
+    var modelName: String? { productType.map(DeviceModels.marketingName) }
+
+    var connectionText: String { connected ? (usb ? "USB" : "Wi-Fi") : "离线" }
 
     var subtitle: String {
         var parts: [String] = []
+        if let m = modelName, m != displayName { parts.append(m) }
         if let v = productVersion { parts.append("iOS \(v)") }
-        if let t = productType { parts.append(t) }
-        parts.append(connected ? (usb ? "USB" : "Wi-Fi") : "离线")
+        parts.append(connectionText)
         return parts.joined(separator: " · ")
     }
 

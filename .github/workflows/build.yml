@@ -46,22 +46,32 @@ jobs:
 
       - name: Verify bundled tools
         run: |
-          for t in build/tools/*; do
+          for t in build/tools/Helpers/* build/tools/Frameworks/*; do
             echo "--- $t"
             lipo -info "$t"
             otool -L "$t" | tail -n +2
             otool -l "$t" | grep -A3 LC_BUILD_VERSION | grep minos | sort -u
           done
-          build/tools/idevicesyslog --version
-          arch -x86_64 build/tools/idevicesyslog --version || echo "(Rosetta 不可用，跳过 x86_64 运行检查)"
-          build/tools/ideviceinstaller --version
-          build/tools/idevice_id -l || true
+          H=build/tools/Helpers
+          $H/idevicesyslog --version
+          arch -x86_64 $H/idevicesyslog --version || echo "(Rosetta 不可用，跳过 x86_64 运行检查)"
+          $H/ideviceinstaller --version
+          $H/ideviceinfo --version
+          $H/idevice_id -l || true
 
       - name: Test core
         run: swift test
 
       - name: Build universal app (with bundled tools)
         run: UNIVERSAL=1 BUILD="${GITHUB_RUN_NUMBER}" ./scripts/build_app.sh
+
+      - name: Verify tools inside app bundle
+        run: |
+          A=build/KKLogDog.app/Contents
+          ls -la $A/Helpers $A/Frameworks
+          $A/Helpers/idevicesyslog --version
+          $A/Helpers/ideviceinstaller --version
+          codesign --verify --deep --strict build/KKLogDog.app && echo "codesign OK"
 
       - name: Make DMG
         run: ./scripts/make_dmg.sh
@@ -77,12 +87,16 @@ jobs:
           screencapture -x build/screenshot-1.png
           pkill -x KKLogDog || true
           sleep 1
-          defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
-          $APPDIR/Contents/MacOS/KKLogDog --demo >> build/app.log 2>&1 &
-          sleep 10
+          defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore'
+          KKLOGDOG_DEMO_FIND=json $APPDIR/Contents/MacOS/KKLogDog --demo >> build/app.log 2>&1 &
+          sleep 12
           if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-2.png
           pkill -x KKLogDog || true
+          for f in build/screenshot-*.png; do
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "BEGIN_B64 $f"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "END_B64"
+          done
 
       - uses: actions/upload-artifact@v4
         with:

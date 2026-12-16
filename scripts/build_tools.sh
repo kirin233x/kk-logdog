@@ -25,7 +25,7 @@ LIBUSBMUXD=2.1.1
 LIBTATSU=1.1.1
 LIBIMOBILEDEVICE=1.4.0
 IDEVICEINSTALLER=1.2.0
-MBEDTLS=3.6.8
+OPENSSL=3.5.10
 LIBZIP=1.12.1
 
 TOOLS_LIMD="idevicesyslog ideviceinfo idevice_id idevicepair"
@@ -39,7 +39,7 @@ SOURCES=(
   "libtatsu-$LIBTATSU.tar.bz2|$GH/libtatsu/releases/download/$LIBTATSU/libtatsu-$LIBTATSU.tar.bz2"
   "libimobiledevice-$LIBIMOBILEDEVICE.tar.bz2|$GH/libimobiledevice/releases/download/$LIBIMOBILEDEVICE/libimobiledevice-$LIBIMOBILEDEVICE.tar.bz2"
   "ideviceinstaller-$IDEVICEINSTALLER.tar.bz2|$GH/ideviceinstaller/releases/download/$IDEVICEINSTALLER/ideviceinstaller-$IDEVICEINSTALLER.tar.bz2"
-  "mbedtls-$MBEDTLS.tar.bz2|https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-$MBEDTLS/mbedtls-$MBEDTLS.tar.bz2"
+  "openssl-$OPENSSL.tar.gz|https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL/openssl-$OPENSSL.tar.gz"
   "libzip-$LIBZIP.tar.xz|https://github.com/nih-at/libzip/releases/download/v$LIBZIP/libzip-$LIBZIP.tar.xz"
 )
 
@@ -74,7 +74,12 @@ build_arch() {
     cmake_args=(-DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_MACOS")
     export MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS"
   fi
-  export CFLAGS="$cflags" CXXFLAGS="$cflags" LDFLAGS="$cflags -L$P/lib" CPPFLAGS="-I$P/include"
+  # 按函数分段 + 链接时剔除未使用代码，静态链接 OpenSSL 后体积能小很多
+  cflags="$cflags -ffunction-sections -fdata-sections"
+  local gc="-Wl,--gc-sections"
+  # macOS：OpenSSL 做成共享库放在 App 的 Contents/Frameworks，工具通过 rpath 找到它
+  [[ "$arch" != "native" ]] && gc="-Wl,-dead_strip -Wl,-rpath,@executable_path/../Frameworks"
+  export CFLAGS="$cflags" CXXFLAGS="$cflags" LDFLAGS="$cflags $gc -L$P/lib" CPPFLAGS="-I$P/include"
   # 只使用自己构建的依赖，不受 Homebrew 等干扰；--static 让 .pc 中的私有依赖也参与链接
   export PKG_CONFIG_LIBDIR="$P/lib/pkgconfig" PKG_CONFIG_PATH=""
   export PKG_CONFIG="pkg-config --static"
@@ -107,12 +112,30 @@ EOF
 
   for a in "${SOURCES[@]}"; do unpack "${a%%|*}" "$S"; done
 
-  log "[$arch] mbedtls"
-  cmake -S "$S/mbedtls-$MBEDTLS" -B "$S/mbedtls-build" -DCMAKE_BUILD_TYPE=Release "${cmake_args[@]}" \
-    -DCMAKE_INSTALL_PREFIX="$P" -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF \
-    -DUSE_SHARED_MBEDTLS_LIBRARY=OFF -DUSE_STATIC_MBEDTLS_LIBRARY=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON >/dev/null
-  cmake --build "$S/mbedtls-build" -j"$JOBS" >/dev/null
-  cmake --install "$S/mbedtls-build" >/dev/null
+  # TLS 用 OpenSSL（与 Homebrew 相同配置）。注意：不能用 mbedtls 3.6——它默认启用 TLS 1.3，
+  # 要求调用 psa_crypto_init()，而 libimobiledevice 1.4.0 没有调用，导致与设备握手全部失败。
+  log "[$arch] openssl"
+  local ossl_target="linux-x86_64"
+  case "$arch" in
+    arm64) ossl_target="darwin64-arm64-cc" ;;
+    x86_64) ossl_target="darwin64-x86_64-cc" ;;
+  esac
+  # Linux 调试时静态链接；macOS 用共享库（5 个工具共用一份 libcrypto，体积小很多）
+  local ossl_link="no-shared"; [[ "$arch" != "native" ]] && ossl_link="shared"
+  ( cd "$S/openssl-$OPENSSL" && unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS && \
+    ./Configure "$ossl_target" -ffunction-sections -fdata-sections $ossl_link no-tests no-docs no-legacy no-module \
+      --prefix="$P" --libdir=lib ${MACOSX_DEPLOYMENT_TARGET:+-mmacosx-version-min=$MIN_MACOS} >"$S/openssl.configure.log" 2>&1 \
+      || { tail -40 "$S/openssl.configure.log"; exit 1; }
+    # 只编译库（不编译 openssl 命令行等），节省一半时间
+    make -j"$JOBS" build_libs >"$S/openssl.make.log" 2>&1 || { tail -60 "$S/openssl.make.log"; exit 1; }
+    make install_dev >/dev/null 2>&1 || { echo "openssl install_dev 失败"; exit 1; } )
+  if [[ "$arch" != "native" ]]; then
+    # 改成 @rpath 安装名，并删掉静态库，确保工具链接到共享库
+    install_name_tool -id @rpath/libcrypto.3.dylib "$P/lib/libcrypto.3.dylib"
+    install_name_tool -id @rpath/libssl.3.dylib "$P/lib/libssl.3.dylib"
+    install_name_tool -change "$P/lib/libcrypto.3.dylib" @rpath/libcrypto.3.dylib "$P/lib/libssl.3.dylib"
+    rm -f "$P/lib/libssl.a" "$P/lib/libcrypto.a"
+  fi
 
   log "[$arch] libzip"
   cmake -S "$S/libzip-$LIBZIP" -B "$S/libzip-build" -DCMAKE_BUILD_TYPE=Release "${cmake_args[@]}" \
@@ -129,8 +152,7 @@ EOF
   autotools "libtatsu-$LIBTATSU"
 
   ( cd "$S/libimobiledevice-$LIBIMOBILEDEVICE" && for p in "$ROOT"/scripts/patches/libimobiledevice-*.patch; do patch -p1 < "$p"; done )
-  autotools "libimobiledevice-$LIBIMOBILEDEVICE" --without-cython --with-mbedtls \
-    mbedtls_INCLUDES="$P/include" mbedtls_LIBDIR="$P/lib"
+  autotools "libimobiledevice-$LIBIMOBILEDEVICE" --without-cython --with-openssl
   autotools "ideviceinstaller-$IDEVICEINSTALLER"
 
   for t in $TOOLS_LIMD $TOOLS_INST; do
@@ -141,27 +163,36 @@ EOF
 for arch in $ARCHS; do build_arch "$arch"; done
 
 log "合并输出到 $OUT"
+rm -rf "$OUT"
+mkdir -p "$OUT/Helpers"
+first_arch="${ARCHS%% *}"
+merge() { # <relative path in prefix> <output>
+  local files=()
+  for arch in $ARCHS; do files+=("$WORK/$arch/prefix/$1"); done
+  if [[ ${#files[@]} -gt 1 ]]; then lipo -create "${files[@]}" -output "$2"; else cp "${files[0]}" "$2"; fi
+  strip -x "$2" 2>/dev/null || true
+}
 for t in $TOOLS_LIMD $TOOLS_INST; do
-  bins=()
-  for arch in $ARCHS; do bins+=("$WORK/$arch/prefix/bin/$t"); done
-  if [[ ${#bins[@]} -gt 1 ]]; then
-    lipo -create "${bins[@]}" -output "$OUT/$t"
-  else
-    cp "${bins[0]}" "$OUT/$t"
-  fi
-  strip -x "$OUT/$t" 2>/dev/null || true
-  chmod 755 "$OUT/$t"
+  merge "bin/$t" "$OUT/Helpers/$t"
+  chmod 755 "$OUT/Helpers/$t"
 done
+if [[ "$first_arch" != "native" ]]; then
+  mkdir -p "$OUT/Frameworks"
+  for l in libcrypto.3.dylib libssl.3.dylib; do merge "lib/$l" "$OUT/Frameworks/$l"; done
+  # install_name_tool / strip 会使签名失效，重新 ad-hoc 签名（arm64 上未签名的代码无法运行）
+  for f in "$OUT"/Frameworks/* "$OUT"/Helpers/*; do codesign --force --sign - "$f"; done
+fi
 
 log "检查"
-for t in "$OUT"/*; do
-  echo "--- $(basename "$t") ($(du -h "$t" | cut -f1))"
+for t in "$OUT"/Helpers/* "$OUT"/Frameworks/*; do
+  [[ -e "$t" ]] || continue
+  echo "--- ${t#$OUT/} ($(du -h "$t" | cut -f1))"
   if command -v otool >/dev/null; then
     lipo -info "$t"
-    # 只允许依赖系统库
+    # 只允许依赖系统库和自带的 OpenSSL。
     # otool -L 对通用二进制会输出每个架构的标题行（不以空白开头），只检查依赖行
     otool -L "$t" | grep -E '^\s' | sort -u
-    if otool -L "$t" | grep -E '^\s' | grep -vE '^\s+(/usr/lib/|/System/)'; then
+    if otool -L "$t" | grep -E '^\s' | grep -vE '^\s+(/usr/lib/|/System/|@rpath/lib(ssl|crypto)\.3\.dylib)'; then
       echo "错误：$t 依赖了非系统库"; exit 1
     fi
     otool -l "$t" | grep -A3 LC_BUILD_VERSION | grep minos | sort -u
@@ -169,6 +200,6 @@ for t in "$OUT"/*; do
     ldd "$t" | grep -vE 'linux-vdso|libc\.so|ld-linux' || true
   fi
 done
-"$OUT/idevicesyslog" --version
-"$OUT/ideviceinstaller" --version || true
+"$OUT/Helpers/idevicesyslog" --version
+"$OUT/Helpers/ideviceinstaller" --version
 echo "完成"

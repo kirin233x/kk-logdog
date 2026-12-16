@@ -11,7 +11,8 @@ struct KKLogDogApp: App {
         WindowGroup("KK LogDog") {
             ContentView(model: model)
         }
-        .defaultSize(width: 1280, height: 780)
+        .defaultSize(width: 1360, height: 820)
+        .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .importExport) {
@@ -22,9 +23,19 @@ struct KKLogDogApp: App {
                 Button("导出全部日志…") { FileActions.export(model, onlyFiltered: false) }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
             }
+            CommandGroup(replacing: .textEditing) {
+                Button("查找…") { model.showFind() }
+                    .keyboardShortcut("f")
+                Button("查找下一个") { model.findStep(forward: true) }
+                    .keyboardShortcut("g")
+                Button("查找上一个") { model.findStep(forward: false) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("关闭查找") { model.closeFind() }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+            }
             CommandMenu("日志") {
                 Button("过滤…") { NotificationCenter.default.post(name: .focusFilter, object: nil) }
-                    .keyboardShortcut("f")
+                    .keyboardShortcut("l")
                 Button("清空") { model.clear() }
                     .keyboardShortcut("k")
                 Button(model.isPaused ? "继续显示" : "暂停显示") { model.isPaused.toggle() }
@@ -43,11 +54,7 @@ struct KKLogDogApp: App {
                             .keyboardShortcut(KeyEquivalent(Character(String(l.rawValue + 1))), modifiers: [.command])
                     }
                 }
-                Button("重置所有过滤") {
-                    model.filter.query = ""
-                    model.filter.processes = []
-                    model.filter.minLevel = .debug
-                }
+                Button("重置所有过滤") { model.resetFilters() }
                 .keyboardShortcut("r", modifiers: [.command, .option])
             }
         }

@@ -12,7 +12,7 @@ universal:
 
 # 完整发布包：内置工具 + 通用 App + DMG
 dmg:
-	@test -x build/tools/idevicesyslog || ./scripts/build_tools.sh
+	@test -x build/tools/Helpers/idevicesyslog || ./scripts/build_tools.sh
 	UNIVERSAL=1 ./scripts/build_app.sh
 	./scripts/make_dmg.sh
 

@@ -17,7 +17,7 @@ final class DemoFeeder: @unchecked Sendable {
     private let procs: [(String, String, Int32)] = [
         ("MyShop", "CFNetwork", 2301), ("MyShop", "", 2301), ("MyShop", "UIKitCore", 2301),
         ("SpringBoard", "FrontBoard", 57), ("backboardd", "", 66), ("locationd", "CoreLocation", 91),
-        ("kernel", "", 0), ("mediaserverd", "AudioToolbox", 120), ("WeChat", "", 3310),
+        ("kernel", "", 0), ("mediaserverd", "AudioToolbox", 120), ("QuickNotes", "", 3310),
         ("bluetoothd", "", 88), ("runningboardd", "RunningBoard", 45), ("MyShopWidget", "WidgetKit", 2420),
     ]
 

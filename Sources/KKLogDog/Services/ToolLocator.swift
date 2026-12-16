@@ -37,10 +37,13 @@ enum ToolLocator {
     /// 从网上下载的 DMG 里拷出来的 App 带有隔离属性，内置工具可能被系统拦截；启动时去掉（失败无妨）
     static func clearQuarantineOnBundledTools() {
         let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(atPath: bundledDir) else { return }
-        for item in items {
-            let p = (bundledDir as NSString).appendingPathComponent(item)
-            removexattr(p, "com.apple.quarantine", 0)
+        let frameworks = Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks").path
+        for dir in [bundledDir, frameworks] {
+            guard let items = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for item in items {
+                let p = (dir as NSString).appendingPathComponent(item)
+                removexattr(p, "com.apple.quarantine", 0)
+            }
         }
     }
 

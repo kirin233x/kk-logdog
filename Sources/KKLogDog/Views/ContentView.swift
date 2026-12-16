@@ -5,35 +5,50 @@ import LogDogCore
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @FocusState private var queryFocused: Bool
+    @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(model: model)
+        } detail: {
+            detail
+        }
+        .frame(minWidth: 960, minHeight: 520)
+        .onReceive(NotificationCenter.default.publisher(for: .focusFilter)) { _ in queryFocused = true }
+    }
+
+    private var detail: some View {
         VStack(spacing: 0) {
             FilterBar(model: model, queryFocused: $queryFocused)
+            FindBarContainer(model: model, find: model.find)
             Divider()
-            // 表格始终是同一个视图实例（不能放进 if/else，否则切换详情时会重建表格）
-            VSplitView {
-                LogTableView(model: model)
-                    .frame(minHeight: 160)
-                if model.showDetail && model.selectedSeq != nil {
-                    DetailView(model: model)
-                        .frame(minHeight: 90, idealHeight: 170)
-                }
-            }
+            // 表格始终是同一个视图实例（不能放进 if/else，否则会被重建）
+            LogTableView(model: model)
+                .overlay { EmptyStateView(model: model) }
             Divider()
             StatusBar(model: model)
         }
-        .frame(minWidth: 900, minHeight: 480)
+        .background(Color(nsColor: Theme.logBackground))
+        .inspector(isPresented: $model.showDetail) {
+            InspectorView(model: model, find: model.find)
+                .inspectorColumnWidth(min: 260, ideal: 340, max: 640)
+        }
         .toolbar { toolbar }
         .navigationTitle(model.selectedDevice?.displayName ?? "KK LogDog")
-        .navigationSubtitle(model.selectedDevice?.subtitle ?? "iOS 实时日志")
-        .onReceive(NotificationCenter.default.publisher(for: .focusFilter)) { _ in queryFocused = true }
+        .navigationSubtitle(subtitle)
+    }
+
+    private var subtitle: String {
+        guard let d = model.selectedDevice else { return "iOS 实时日志" }
+        var parts: [String] = []
+        if let m = d.modelName, m != d.displayName { parts.append(m) }
+        if let v = d.productVersion { parts.append("iOS \(v)") }
+        parts.append(d.connectionText)
+        return parts.joined(separator: " · ")
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            devicePicker
-        }
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 model.isCapturing.toggle()
@@ -41,20 +56,15 @@ struct ContentView: View {
                 Label(model.isCapturing ? "停止采集" : "开始采集",
                       systemImage: model.isCapturing ? "stop.circle" : "record.circle")
             }
-            .help(model.isCapturing ? "停止采集（断开 idevicesyslog）" : "开始采集")
+            .help(model.isCapturing ? "停止采集（⇧⌘R）" : "开始采集（⇧⌘R）")
 
             Button {
                 model.isPaused.toggle()
             } label: {
                 Label(model.isPaused ? "继续显示" : "暂停显示",
-                      systemImage: model.isPaused ? "play.fill" : "pause.fill")
+                      systemImage: model.isPaused ? "play" : "pause")
             }
             .help("暂停刷新界面，后台继续采集（⌘P）")
-
-            Toggle(isOn: $model.followTail) {
-                Label("自动滚动", systemImage: "arrow.down.to.line")
-            }
-            .help("自动滚动到最新日志（⌘↓）")
 
             Button {
                 model.clear()
@@ -62,54 +72,32 @@ struct ContentView: View {
                 Label("清空", systemImage: "trash")
             }
             .help("清空日志（⌘K）")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                model.showFind()
+            } label: {
+                Label("查找", systemImage: "magnifyingglass")
+            }
+            .help("在日志中查找并高亮（⌘F）")
+
+            Menu {
+                Button("导出筛选结果…") { FileActions.export(model, onlyFiltered: true) }
+                Button("导出全部日志…") { FileActions.export(model, onlyFiltered: false) }
+                Divider()
+                Button("导入日志文件…") { FileActions.importLog(model) }
+            } label: {
+                Label("导出", systemImage: "square.and.arrow.up")
+            }
+            .help("导出 / 导入日志")
 
             Button {
                 model.showDetail.toggle()
             } label: {
-                Label("详情", systemImage: "rectangle.bottomhalf.inset.filled")
+                Label("检查器", systemImage: "sidebar.right")
             }
-            .help("显示/隐藏详情面板")
-
-            Menu {
-                Button("导入日志文件…") { FileActions.importLog(model) }
-                Divider()
-                Button("导出筛选结果…") { FileActions.export(model, onlyFiltered: true) }
-                Button("导出全部日志…") { FileActions.export(model, onlyFiltered: false) }
-            } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
-            }
-            .help("导出 / 导入")
+            .help("显示/隐藏右侧详情（双击日志行也可打开）")
         }
-    }
-
-    private var devicePicker: some View {
-        Menu {
-            if model.devices.isEmpty {
-                Text("未检测到设备，请用 USB 连接 iPhone")
-            }
-            ForEach(model.devices) { d in
-                Button {
-                    model.selectedUDID = d.udid
-                } label: {
-                    if d.udid == model.selectedUDID {
-                        Label("\(d.displayName)  —  \(d.subtitle)", systemImage: "checkmark")
-                    } else {
-                        Text("\(d.displayName)  —  \(d.subtitle)")
-                    }
-                }
-            }
-            if model.selectedUDID != nil {
-                Divider()
-                Button("重启采集") { model.restartSession() }
-                Button("重新读取 App 列表") { model.loadApps() }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: model.selectedDevice?.connected == true ? "iphone" : "iphone.slash")
-                Text(model.selectedDevice?.displayName ?? "选择设备")
-            }
-        }
-        .help("选择设备")
     }
 }
 

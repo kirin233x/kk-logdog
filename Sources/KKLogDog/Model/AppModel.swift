@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Combine
 import LogDogCore
 
 /// 表格需要做的更新
@@ -10,6 +11,10 @@ enum TableChange {
     case reload
     /// 头部因容量限制被裁掉了 n 行
     case trimmedHead(Int)
+    /// 只重绘可见行（高亮变化）
+    case redrawVisible
+    /// 选中并滚动到指定 seq（居中）
+    case reveal(Int)
 }
 
 /// 线程安全的收件箱：解析线程不断投递，主线程每 ~50ms 批量取走，避免逐行刷新 UI。
@@ -73,7 +78,14 @@ final class AppModel: ObservableObject {
     /// 自动滚动到底部
     @Published var followTail = true
     @Published var selectedSeq: Int?
-    @Published var showDetail = true
+    /// 右侧检查器
+    @Published var showDetail = UserDefaults.standard.bool(forKey: "showInspector") {
+        didSet { UserDefaults.standard.set(showDetail, forKey: "showInspector") }
+    }
+
+    // MARK: 查找（⌘F）
+    let find = FindModel()
+    private var findCancellable: AnyCancellable?
 
     // MARK: 统计（最多 4Hz 刷新）
     @Published private(set) var totalCount = 0
@@ -116,6 +128,13 @@ final class AppModel: ObservableObject {
         }
         _filter = Published(initialValue: f)
         compileFilter()
+
+        findCancellable = find.$query.combineLatest(find.$caseSensitive, find.$regex)
+            .dropFirst()
+            .debounce(for: .milliseconds(120), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.rebuildFinder() }
+            }
 
         if DemoFeeder.isEnabled {
             startDemo()
@@ -255,6 +274,24 @@ final class AppModel: ObservableObject {
         d.onEntries = makeSink()
         d.start()
         appendMarker("📱 设备已连接：演示 iPhone（演示模式）")
+        loadApps()
+        // 截图用：自动打开查找并定位
+        if let q = ProcessInfo.processInfo.environment["KKLOGDOG_DEMO_FIND"], !q.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.find.query = q
+                    self.showFind()
+                    self.showDetail = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        Task { @MainActor in
+                            self?.findStep(forward: false)
+                            self?.findStep(forward: false)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// 解析线程投递日志的入口：先进收件箱，50ms 内合并成一次主线程刷新
@@ -295,6 +332,7 @@ final class AppModel: ObservableObject {
             }
             filteredUpTo = max(filteredUpTo, store.firstSeq)
             if let s = selectedSeq, s < store.firstSeq { selectedSeq = nil }
+            findTrimHead()
         }
         catchUp()
     }
@@ -314,6 +352,7 @@ final class AppModel: ObservableObject {
         filteredUpTo = range.upperBound
         if !res.isEmpty {
             filtered.append(contentsOf: res)
+            findCatchUp()
             onTableChange?(.appended)
         }
     }
@@ -367,9 +406,11 @@ final class AppModel: ObservableObject {
                     self.filtered = res
                     self.filteredUpTo = range.upperBound
                     self.onTableChange?(.reload)
+                    if self.find.finder != nil { self.rebuildFinder() }
                 } else {
                     self.filtered.append(contentsOf: res)
                     self.filteredUpTo = range.upperBound
+                    self.findCatchUp()
                     self.onTableChange?(.appended)
                 }
                 self.shownCount = self.filtered.count
@@ -394,7 +435,14 @@ final class AppModel: ObservableObject {
         filterJobRunning = false
         isFiltering = false
         onTableChange?(.reload)
+        if find.finder != nil { rebuildFinder() }
         tickStats()
+    }
+
+    func resetFilters() {
+        filter.query = ""
+        filter.processes = []
+        filter.minLevel = .debug
     }
 
     func toggleProcess(_ p: String) {
@@ -419,7 +467,7 @@ final class AppModel: ObservableObject {
         if demo != nil {
             apps = [AppInfo(bundleID: "com.myshop.app", executable: "MyShop", name: "我的商城", isUser: true),
                     AppInfo(bundleID: "com.myshop.app.widget", executable: "MyShopWidget", name: "商城小组件", isUser: true),
-                    AppInfo(bundleID: "com.tencent.xin", executable: "WeChat", name: "微信", isUser: true),
+                    AppInfo(bundleID: "com.example.notes", executable: "QuickNotes", name: "速记", isUser: true),
                     AppInfo(bundleID: "com.apple.springboard", executable: "SpringBoard", name: "SpringBoard", isUser: false)]
             return
         }

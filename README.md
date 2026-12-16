@@ -45,7 +45,7 @@ make dmg      # 从源码编译内置工具（首次约 5~10 分钟）→ 通用
 make app      # 只构建 App；没有 build/tools 时会使用 Homebrew 安装的 libimobiledevice
 ```
 
-内置工具的版本：libimobiledevice 1.4.0（含 os_trace 内存泄漏修复补丁）、ideviceinstaller 1.2.0、libplist 2.8.1、libusbmuxd 2.1.1、libimobiledevice-glue 1.3.3、libtatsu 1.1.1、mbedtls 3.6.8、libzip 1.12.1。
+内置工具的版本：libimobiledevice 1.4.0（含 os_trace 内存泄漏修复补丁）、ideviceinstaller 1.2.0、libplist 2.8.1、libusbmuxd 2.1.1、libimobiledevice-glue 1.3.3、libtatsu 1.1.1、OpenSSL 3.5.10、libzip 1.12.1。
 
 ## 过滤语法
 

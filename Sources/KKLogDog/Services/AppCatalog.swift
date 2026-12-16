@@ -1,4 +1,5 @@
 import Foundation
+import LogDogCore
 
 /// 设备上安装的 App（用于按包名筛选：包名 → 可执行文件名 = 日志里的进程名）
 struct AppInfo: Identifiable, Hashable, Sendable {
@@ -20,19 +21,24 @@ enum AppCatalog {
         let attrs = ["CFBundleIdentifier", "CFBundleExecutable", "CFBundleDisplayName", "CFBundleName", "ApplicationType"]
             .flatMap { ["-a", $0] }
 
-        let attempts: [[String]] = [
-            base + ["list", "--all", "--xml"] + attrs,
-            base + ["list", "--xml"],
-            base + ["-l", "-o", "xml", "-o", "list_all"],
-            base + ["-l", "-o", "xml"],
-        ]
+        // 内置的是 ideviceinstaller 1.2（子命令语法）；只有用户自定义的旧版才需要 1.1 语法
+        var attempts: [[String]] = [base + ["list", "--all", "--xml"] + attrs]
+        if let p = ToolLocator.find("ideviceinstaller"), !ToolLocator.isBundled(p) {
+            attempts.append(base + ["-l", "-o", "xml", "-o", "list_all"])
+        }
         var lastError = "ideviceinstaller 执行失败"
         for args in attempts {
             guard let out = ToolLocator.runSync("ideviceinstaller", args, timeout: 30) else { continue }
             if out.status == 0, let apps = parse(out.stdout), !apps.isEmpty {
                 return .success(apps)
             }
-            if !out.stderr.isEmpty { lastError = out.stderr.trimmingCharacters(in: .whitespacesAndNewlines) }
+            // 优先保留第一次（新语法）的错误，后面的兼容尝试往往只会报“参数无效”
+            if lastError == "ideviceinstaller 执行失败" {
+                let errLine = out.stderr.split(whereSeparator: \.isNewline).map(String.init)
+                    .first { DeviceErrors.translate($0) != nil }
+                if let e = errLine { lastError = DeviceErrors.translate(e) ?? e }
+                else if !out.stderr.isEmpty { lastError = out.stderr.trimmingCharacters(in: .whitespacesAndNewlines) }
+            }
         }
         return .failure(CatalogError(lastError))
     }

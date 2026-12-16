@@ -35,6 +35,13 @@ enum Theme {
     static let messageColor = dynamic(light: hex(0x24292F), dark: hex(0xD7DAE0))
     static let highlightBG = dynamic(light: hex(0xFFE58F), dark: hex(0x8A6D00, 0.85))
     static let highlightFG = dynamic(light: hex(0x000000), dark: hex(0xFFFFFF))
+    // ⌘F 查找高亮（橙色，和过滤高亮的黄色区分）
+    static let findBG = dynamic(light: hex(0xFF9F0A, 0.55), dark: hex(0xFF9F0A, 0.6))
+    static let findFG = dynamic(light: hex(0x000000), dark: hex(0xFFFFFF))
+    static let findMark = dynamic(light: hex(0xFF9F0A), dark: hex(0xFF9F0A))
+    static let findCurrentRow = dynamic(light: hex(0xFF9F0A, 0.16), dark: hex(0xFF9F0A, 0.18))
+    static let selectionFill = dynamic(light: hex(0x0A84FF, 0.16), dark: hex(0x0A84FF, 0.28))
+    static let selectionFillInactive = dynamic(light: hex(0x000000, 0.07), dark: hex(0xFFFFFF, 0.09))
     static let markerBG = dynamic(light: hex(0xE8F0FE), dark: hex(0x22324A))
     static let markerFG = dynamic(light: hex(0x1A56DB), dark: hex(0x8AB4F8))
 

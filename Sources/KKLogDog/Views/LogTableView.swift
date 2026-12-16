@@ -139,9 +139,26 @@ struct LogTableView: NSViewRepresentable {
                 v.identifier = id
                 return v
             }()
-            let e = model.entry(atRow: row)
-            rv.tint = e.flatMap { $0.kind == .marker ? Theme.markerBG : Theme.rowTint($0.level) }
+            configure(rv, row: row)
             return rv
+        }
+
+        /// 行底色 + 查找标记
+        func configure(_ rv: LogRowView, row: Int) {
+            guard row >= 0 && row < model.filtered.count else { return }
+            let seq = model.filtered[row]
+            let e = model.store.entry(seq)
+            let find = model.find
+            let isCurrent = find.finder != nil && find.currentSeq == seq
+            rv.findState = isCurrent ? .current : (find.isMatch(seq) ? .match : .none)
+            rv.tint = isCurrent ? Theme.findCurrentRow
+                : e.flatMap { $0.kind == .marker ? Theme.markerBG : Theme.rowTint($0.level) }
+        }
+
+        func refreshRowViews() {
+            table?.enumerateAvailableRowViews { rv, row in
+                if let rv = rv as? LogRowView { self.configure(rv, row: row) }
+            }
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -194,10 +211,22 @@ struct LogTableView: NSViewRepresentable {
                 label.alignment = .right
                 label.stringValue = String(e.pid)
             case .process:
-                label.font = Theme.mono(weight: .medium)
-                label.textColor = Theme.processColor(e.process)
-                label.stringValue = e.image.isEmpty ? e.process : "\(e.process)(\(e.image))"
-                label.toolTip = label.stringValue
+                let text = e.image.isEmpty ? e.process : "\(e.process)(\(e.image))"
+                if let f = model.find.finder, !e.process.isEmpty || !e.image.isEmpty {
+                    let s = NSMutableAttributedString(string: text, attributes: [
+                        .font: Theme.mono(weight: .medium),
+                        .foregroundColor: Theme.processColor(e.process),
+                    ])
+                    for r in f.ranges(in: text, limit: 8) where r.location + r.length <= s.length {
+                        s.addAttributes([.backgroundColor: Theme.findBG, .foregroundColor: Theme.findFG], range: r)
+                    }
+                    label.attributedStringValue = s
+                } else {
+                    label.font = Theme.mono(weight: .medium)
+                    label.textColor = Theme.processColor(e.process)
+                    label.stringValue = text
+                }
+                label.toolTip = text
             case .message:
                 label.attributedStringValue = messageString(e)
             case .level:
@@ -224,6 +253,11 @@ struct LogTableView: NSViewRepresentable {
             for r in model.compiled.highlightRanges(in: text) where r.location + r.length <= s.length {
                 s.addAttributes([.backgroundColor: Theme.highlightBG, .foregroundColor: Theme.highlightFG], range: r)
             }
+            if let f = model.find.finder {
+                for r in f.ranges(in: text, limit: 64) where r.location + r.length <= s.length {
+                    s.addAttributes([.backgroundColor: Theme.findBG, .foregroundColor: Theme.findFG], range: r)
+                }
+            }
             if multiline {
                 let lines = e.message.reduce(0) { $1 == "\n" ? $0 + 1 : $0 } + 1
                 s.append(NSAttributedString(string: "  ⏎ \(lines) 行", attributes: [
@@ -239,6 +273,10 @@ struct LogTableView: NSViewRepresentable {
             let row = t.selectedRow
             let seq = row >= 0 && row < model.filtered.count ? model.filtered[row] : nil
             if model.selectedSeq != seq { model.selectedSeq = seq }
+        }
+
+        func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+            if let rv = rowView as? LogRowView { configure(rv, row: row) }
         }
 
         @objc func doubleClicked(_ sender: Any?) {
@@ -259,6 +297,16 @@ struct LogTableView: NSViewRepresentable {
                 if model.followTail { scrollToBottom() } else if let s = model.selectedSeq, let r = model.row(forSeq: s) {
                     t.scrollRowToVisible(r)
                 }
+            case .redrawVisible:
+                redrawVisible()
+            case .reveal(let seq):
+                guard let r = model.row(forSeq: seq) else { return }
+                programmaticScroll = true
+                t.selectRowIndexes(IndexSet(integer: r), byExtendingSelection: false)
+                scrollToCenter(row: r)
+                programmaticScroll = false
+                lastFollowTail = model.followTail
+                redrawVisible()
             case .trimmedHead(let n):
                 guard let clip = scroll?.contentView else { t.reloadData(); return }
                 let y = clip.bounds.origin.y
@@ -283,6 +331,26 @@ struct LogTableView: NSViewRepresentable {
             } else {
                 t.deselectAll(nil)
             }
+        }
+
+        func redrawVisible() {
+            guard let t = table else { return }
+            let rows = visibleRows()
+            if !rows.isEmpty {
+                t.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<t.numberOfColumns))
+            }
+            refreshRowViews()
+        }
+
+        /// 把某一行滚到视野中间（已经完整可见时不动）
+        func scrollToCenter(row: Int) {
+            guard let t = table, let clip = scroll?.contentView else { return }
+            let rect = t.rect(ofRow: row)
+            let visible = clip.documentVisibleRect
+            if visible.contains(rect) { return }
+            let y = max(0, min(rect.midY - visible.height / 2, t.bounds.height - visible.height))
+            clip.scroll(to: NSPoint(x: visible.origin.x, y: y))
+            scroll?.reflectScrolledClipView(clip)
         }
 
         func scrollToBottom() {
@@ -367,7 +435,7 @@ struct LogTableView: NSViewRepresentable {
             }
             item("级别 ≥ \(e.level.name)") { [weak self] in self?.model.filter.minLevel = e.level }
             menu.addItem(.separator())
-            item("显示详情") { [weak self] in self?.model.showDetail = true }
+            item("在检查器中显示") { [weak self] in self?.model.showDetail = true }
         }
 
         func makeHeaderMenu(_ table: NSTableView) -> NSMenu {
@@ -423,9 +491,12 @@ final class LogNSTableView: NSTableView {
     }
 }
 
-/// 自定义行：按级别绘制淡底色
+/// 自定义行：按级别绘制淡底色、柔和的选中色、查找命中标记
 final class LogRowView: NSTableRowView {
+    enum FindState { case none, match, current }
+
     var tint: NSColor? { didSet { if tint != oldValue { needsDisplay = true } } }
+    var findState: FindState = .none { didSet { if findState != oldValue { needsDisplay = true } } }
 
     override func drawBackground(in dirtyRect: NSRect) {
         if let tint {
@@ -435,6 +506,23 @@ final class LogRowView: NSTableRowView {
             super.drawBackground(in: dirtyRect)
         }
     }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        let c = isEmphasized ? Theme.selectionFill : Theme.selectionFillInactive
+        Theme.resolved(c, for: effectiveAppearance).setFill()
+        bounds.fill()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard findState != .none else { return }
+        let c = Theme.resolved(Theme.findMark, for: effectiveAppearance)
+        (findState == .current ? c : c.withAlphaComponent(0.55)).setFill()
+        let w: CGFloat = findState == .current ? 4 : 3
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 1, width: w, height: bounds.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
+    }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 }
 
 /// 单行文本单元格（无 Auto Layout，手动布局，开销最低）
