@@ -22,33 +22,22 @@ jobs:
         with:
           name: KKLogDog
           path: build/KKLogDog.zip
-      - name: Screenshots (demo mode)
+      - name: Smoke test & screenshots (demo mode)
         continue-on-error: true
         run: |
-          set -x
-          defaults delete com.kk.logdog || true
-          # 首次启动（无任何偏好设置）直接运行可执行文件，捕获输出与主线程堆栈
-          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo > build/app1.log 2>&1 &
+          defaults delete com.kk.logdog >/dev/null 2>&1 || true
+          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo > build/app.log 2>&1 &
           sleep 12
+          if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-1.png
-          sample KKLogDog 1 -file build/sample1.txt >/dev/null 2>&1 || true
-          echo "----- app1.log"; head -50 build/app1.log
-          echo "----- main thread"; grep -A 40 "Thread_.*DispatchQueue_1: com.apple.main-thread" build/sample1.txt | head -60 || true
-          echo "----- defaults"; defaults read com.kk.logdog || true
           pkill -x KKLogDog || true
           sleep 1
           defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
-          open -n build/KKLogDog.app --args --demo
+          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo >> build/app.log 2>&1 &
           sleep 10
+          if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-2.png
           pkill -x KKLogDog || true
-          ls -la build
-          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i kklogdog && head -80 ~/Library/Logs/DiagnosticReports/*KKLogDog* || true
-          # 把缩小后的截图以 base64 打进日志，便于无法下载 artifact 时查看
-          for f in build/screenshot-*.png; do
-            sips -Z 1600 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null
-            echo "BEGIN_B64 $(basename "$f")"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "END_B64"
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
