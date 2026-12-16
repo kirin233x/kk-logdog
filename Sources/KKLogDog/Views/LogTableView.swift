@@ -24,7 +24,8 @@ struct LogTableView: NSViewRepresentable {
         table.allowsMultipleSelection = true
         table.allowsColumnReordering = true
         table.allowsColumnResizing = true
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        // 列宽由 Coordinator.fitLastColumn 统一管理（系统的自动调整会和它叠加，导致消息列被挤窄）
+        table.columnAutoresizingStyle = .noColumnAutoresizing
         table.focusRingType = .none
         table.selectionHighlightStyle = .regular
         table.autosaveName = "LogTable.v2"
@@ -398,6 +399,24 @@ struct LogTableView: NSViewRepresentable {
             guard abs(w - lastClipWidth) >= 1 else { return }
             lastClipWidth = w
             fitLastColumn(t, to: w)
+            // 布局稳定后再校正一次
+            DispatchQueue.main.async { [weak self, weak t] in
+                guard let self, let t, let clip = self.scroll?.contentView else { return }
+                self.fitLastColumn(t, to: clip.bounds.width)
+            }
+        }
+
+        /// 用户拖动其它列宽时，消息列补齐剩余宽度
+        func tableViewColumnDidResize(_ notification: Notification) {
+            guard let t = table, let clip = scroll?.contentView,
+                  let col = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
+                  col !== t.tableColumns.last(where: { !$0.isHidden }) else { return }
+            fitLastColumn(t, to: clip.bounds.width)
+        }
+
+        func refit() {
+            guard let t = table, let clip = scroll?.contentView else { return }
+            fitLastColumn(t, to: clip.bounds.width)
         }
 
         func fitLastColumn(_ t: NSTableView, to width: CGFloat) {
@@ -481,6 +500,7 @@ struct LogTableView: NSViewRepresentable {
                     guard let tc = table?.tableColumn(withIdentifier: col.id) else { return }
                     tc.isHidden.toggle()
                     UserDefaults.standard.set(tc.isHidden, forKey: "hideColumn." + col.rawValue)
+                    (table as? LogNSTableView)?.coordinator?.refit()
                 }
                 mi.target = a
                 mi.representedObject = a
