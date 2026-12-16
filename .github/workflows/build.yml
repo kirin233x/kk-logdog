@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Test core
+        run: swift test
+      - name: Build universal app
+        run: UNIVERSAL=1 ./scripts/build_app.sh
+      - name: Zip
+        run: cd build && ditto -c -k --keepParent KKLogDog.app KKLogDog.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KKLogDog
+          path: build/KKLogDog.zip
+      - name: Screenshots (demo mode)
+        continue-on-error: true
+        run: |
+          set -x
+          open -n build/KKLogDog.app --args --demo
+          sleep 10
+          screencapture -x build/screenshot-1.png
+          pkill -x KKLogDog || true
+          sleep 1
+          defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
+          open -n build/KKLogDog.app --args --demo
+          sleep 10
+          screencapture -x build/screenshot-2.png
+          pkill -x KKLogDog || true
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshot-*.png
+          if-no-files-found: ignore
