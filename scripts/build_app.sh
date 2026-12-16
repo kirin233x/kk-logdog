@@ -42,7 +42,7 @@ fi
 
 TOOLS_DIR="${TOOLS_DIR:-build/tools}"
 if [[ -d "$TOOLS_DIR" ]] && ls "$TOOLS_DIR"/idevicesyslog >/dev/null 2>&1; then
-  echo "==> 内置 libimobiledevice 工具（$TOOLS_DIR）"
+  echo "==> 内置 libimobiledevice 工具（${TOOLS_DIR}）"
   mkdir -p "$APP/Contents/Helpers"
   cp "$TOOLS_DIR"/* "$APP/Contents/Helpers/"
   chmod 755 "$APP/Contents/Helpers/"*

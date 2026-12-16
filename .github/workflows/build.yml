@@ -24,9 +24,9 @@ jobs:
           echo "version: $V"
 
       # 内置的 libimobiledevice 工具：从源码静态编译，按构建脚本内容缓存
-      - name: Cache bundled tools
+      - name: Restore bundled tools
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: build/tools
           key: imd-tools-${{ runner.os }}-${{ hashFiles('scripts/build_tools.sh', 'scripts/patches/**') }}
@@ -36,6 +36,13 @@ jobs:
         run: |
           brew list pkgconf >/dev/null 2>&1 || brew install pkgconf
           ./scripts/build_tools.sh
+
+      - name: Save bundled tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/tools
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
 
       - name: Verify bundled tools
         run: |
