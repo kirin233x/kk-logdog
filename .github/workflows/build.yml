@@ -27,11 +27,14 @@ jobs:
         run: |
           set -x
           defaults delete com.kk.logdog || true
-          # 首次启动 ad-hoc 签名的 App 时系统会先做安全扫描，可能较慢，最多等 90 秒
-          open -n build/KKLogDog.app --args --demo
-          for i in $(seq 1 45); do pgrep -x KKLogDog && break; sleep 2; done
-          sleep 8
+          # 首次启动（无任何偏好设置）直接运行可执行文件，捕获输出与主线程堆栈
+          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo > build/app1.log 2>&1 &
+          sleep 12
           screencapture -x build/screenshot-1.png
+          sample KKLogDog 1 -file build/sample1.txt >/dev/null 2>&1 || true
+          echo "----- app1.log"; head -50 build/app1.log
+          echo "----- main thread"; grep -A 40 "Thread_.*DispatchQueue_1: com.apple.main-thread" build/sample1.txt | head -60 || true
+          echo "----- defaults"; defaults read com.kk.logdog || true
           pkill -x KKLogDog || true
           sleep 1
           defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
