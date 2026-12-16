@@ -26,7 +26,7 @@ struct FilterBar: View {
             Image(systemName: "line.3.horizontal.decrease")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(model.filterError == nil ? Color.secondary : Color.red)
-            TextField("过滤日志   例：network  proc:MyApp  -proc:kernel  level:e  /正则/", text: $model.filter.query)
+            TextField("过滤：关键字  proc:App  -proc:xx  level:e  /正则/", text: $model.filter.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5, design: .monospaced))
                 .focused($queryFocused)

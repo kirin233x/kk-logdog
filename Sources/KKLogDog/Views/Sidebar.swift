@@ -258,21 +258,22 @@ struct DeviceCard: View {
                 Text(device?.displayName ?? "未连接设备")
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                if let d = device {
-                    Text(detailLine(d))
+                    .minimumScaleFactor(0.8)
+                if let d = device, let line = modelLine(d) {
+                    Text(line)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.8)
                 }
                 HStack(spacing: 5) {
                     StatusDot(color: stateColor, pulsing: state == .running && capturing)
                     Text(stateText)
                         .font(.system(size: 11))
                         .foregroundStyle(stateColor == .red ? Color.red : Color.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -293,19 +294,20 @@ struct DeviceCard: View {
         .contentShape(Rectangle())
     }
 
-    private func detailLine(_ d: DeviceInfo) -> String {
+    /// 第二行只放机型和系统版本（连接方式放在状态行），避免窄侧边栏里被截断
+    private func modelLine(_ d: DeviceInfo) -> String? {
         var parts: [String] = []
         if let m = d.modelName, m != d.displayName { parts.append(m) }
         if let v = d.productVersion { parts.append("iOS \(v)") }
-        parts.append(d.connectionText)
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var stateColor: Color { SessionStateStyle.color(state, capturing: capturing, hasDevice: device != nil) }
 
     private var stateText: String {
-        guard device != nil else { return "请用数据线连接 iPhone" }
-        return SessionStateStyle.shortText(state, capturing: capturing)
+        guard let d = device else { return "请用数据线连接 iPhone" }
+        let s = SessionStateStyle.shortText(state, capturing: capturing)
+        return state == .running && capturing ? "\(s) · \(d.connectionText)" : s
     }
 }
 

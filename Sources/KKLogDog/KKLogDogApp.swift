@@ -103,7 +103,7 @@ struct SettingsView: View {
                     Text("200 万").tag(2_000_000)
                     Text("500 万").tag(5_000_000)
                 }
-                .onChange(of: capacity) { v in model.capacity = v }
+                .onChange(of: capacity) { _, v in model.capacity = v }
                 Toggle("断开/重连标记行始终显示", isOn: $model.filter.alwaysShowMarkers)
             }
         }

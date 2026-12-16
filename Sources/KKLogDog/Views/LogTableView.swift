@@ -27,7 +27,7 @@ struct LogTableView: NSViewRepresentable {
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.focusRingType = .none
         table.selectionHighlightStyle = .regular
-        table.autosaveName = "LogTable"
+        table.autosaveName = "LogTable.v2"
         table.autosaveTableColumns = true
 
         for col in Column.allCases {
@@ -64,7 +64,11 @@ struct LogTableView: NSViewRepresentable {
         c.scroll = scroll
         c.observeScrolling()
         model.onTableChange = { [weak c] ch in c?.apply(ch) }
-        DispatchQueue.main.async { c.apply(.reload) }
+        DispatchQueue.main.async {
+            // 消息列铺满剩余宽度，窗口/检查器变化时跟着伸缩，不出现横向滚动
+            table.sizeLastColumnToFit()
+            c.apply(.reload)
+        }
         return scroll
     }
 
@@ -100,7 +104,7 @@ struct LogTableView: NSViewRepresentable {
             case .level: return 34
             case .pid: return 52
             case .process: return 170
-            case .message: return 900
+            case .message: return 420
             }
         }
         var minWidth: CGFloat {
@@ -211,28 +215,35 @@ struct LogTableView: NSViewRepresentable {
                 label.alignment = .right
                 label.stringValue = String(e.pid)
             case .process:
-                let text = e.image.isEmpty ? e.process : "\(e.process)(\(e.image))"
-                if let f = model.find.finder, !e.process.isEmpty || !e.image.isEmpty {
-                    let s = NSMutableAttributedString(string: text, attributes: [
-                        .font: Theme.mono(weight: .medium),
-                        .foregroundColor: Theme.processColor(e.process),
-                    ])
-                    for r in f.ranges(in: text, limit: 8) where r.location + r.length <= s.length {
-                        s.addAttributes([.backgroundColor: Theme.findBG, .foregroundColor: Theme.findFG], range: r)
-                    }
-                    label.attributedStringValue = s
-                } else {
-                    label.font = Theme.mono(weight: .medium)
-                    label.textColor = Theme.processColor(e.process)
-                    label.stringValue = text
-                }
-                label.toolTip = text
+                label.attributedStringValue = processString(e)
+                label.toolTip = e.image.isEmpty ? e.process : "\(e.process)（\(e.image)）"
             case .message:
                 label.attributedStringValue = messageString(e)
             case .level:
                 break
             }
             return cell
+        }
+
+        /// 进程名用固定配色，括号里的镜像名弱化显示
+        private func processString(_ e: LogEntry) -> NSAttributedString {
+            let s = NSMutableAttributedString(string: e.process, attributes: [
+                .font: Theme.mono(weight: .medium),
+                .foregroundColor: Theme.processColor(e.process),
+            ])
+            if !e.image.isEmpty {
+                s.append(NSAttributedString(string: "(\(e.image))", attributes: [
+                    .font: Theme.mono(),
+                    .foregroundColor: Theme.pidColor,
+                ]))
+            }
+            if let f = model.find.finder {
+                let text = s.string
+                for r in f.ranges(in: text, limit: 8) where r.location + r.length <= s.length {
+                    s.addAttributes([.backgroundColor: Theme.findBG, .foregroundColor: Theme.findFG], range: r)
+                }
+            }
+            return s
         }
 
         private func messageString(_ e: LogEntry) -> NSAttributedString {

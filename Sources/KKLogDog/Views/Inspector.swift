@@ -80,16 +80,19 @@ struct InspectorView: View {
 
             if e.kind == .log {
                 Divider()
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Button("只看此进程") { model.onlyProcess(e.process) }
-                    Button("排除此进程") { model.addQueryTerm("-proc=\(AppModel.quoteIfNeeded(e.process))") }
-                    Spacer()
+                    Button("排除") { model.addQueryTerm("-proc=\(AppModel.quoteIfNeeded(e.process))") }
+                        .help("排除进程 \(e.process)")
+                    Spacer(minLength: 0)
                     Button {
                         copy(LogExporter.textLine(e))
                     } label: {
-                        Label("复制整行", systemImage: "doc.on.clipboard")
+                        Image(systemName: "doc.on.clipboard")
                     }
+                    .help("复制整行（含时间、进程、级别）")
                 }
+                .lineLimit(1)
                 .controlSize(.small)
                 .padding(10)
             }
