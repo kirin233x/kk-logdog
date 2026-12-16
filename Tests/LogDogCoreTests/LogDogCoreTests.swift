@@ -242,5 +242,6 @@ final class DeviceErrorTests: XCTestCase {
         XCTAssertNil(DeviceErrors.translate("Waiting for device with UDID 1234 to become available..."))
         XCTAssertNil(DeviceErrors.translate("[connected:00008030]"))
         XCTAssertNotNil(DeviceErrors.translate("ERROR: Could not start service com.apple.os_trace_relay."))
+        XCTAssertFalse(DeviceErrors.translate("Could not start logger for udid 00008110-001")!.hasPrefix("Could"))
     }
 }

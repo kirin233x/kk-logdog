@@ -30,6 +30,9 @@ public enum DeviceErrors {
             if l.contains("Password protected") || l.contains("(-17)") { return "设备已锁定：请解锁 iPhone" }
             return "无法启动设备上的日志服务：\(l.replacingOccurrences(of: "ERROR: ", with: ""))"
         }
+        if l.hasPrefix("Could not start logger") {
+            return "无法启动设备日志服务（请确认 iPhone 已解锁并信任此电脑）"
+        }
         if l.hasPrefix("Device with udid") && l.contains("not found") { return "找不到设备，请检查数据线连接" }
         if l.hasPrefix("ERROR") || l.contains("rror") || l.hasPrefix("Could not") {
             return l
