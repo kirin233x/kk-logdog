@@ -228,14 +228,7 @@ final class AppModel: ObservableObject {
         }
         let dev = devices.first { $0.udid == udid }
         let s = SyslogSession(udid: udid, network: dev.map { !$0.usb && $0.wifi } ?? false)
-        let inbox = self.inbox
-        s.onEntries = { [weak self] es in
-            if inbox.push(es) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
-                    Task { @MainActor in self?.drain() }
-                }
-            }
-        }
+        s.onEntries = makeSink()
         s.onState = { [weak self, weak s] st in
             Task { @MainActor in
                 guard let self, let s, self.session === s else { return }
@@ -256,16 +249,22 @@ final class AppModel: ObservableObject {
         statsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tickStats() }
         }
+        d.onEntries = makeSink()
+        d.start()
+        appendMarker("📱 设备已连接：演示 iPhone（演示模式）")
+    }
+
+    /// 解析线程投递日志的入口：先进收件箱，50ms 内合并成一次主线程刷新
+    private func makeSink() -> @Sendable ([LogEntry]) -> Void {
         let inbox = self.inbox
-        d.onEntries = { [weak self] es in
+        let ref = WeakModel(self)
+        return { es in
             if inbox.push(es) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
-                    Task { @MainActor in self?.drain() }
+                    Task { @MainActor in ref.model?.drain() }
                 }
             }
         }
-        d.start()
-        appendMarker("📱 设备已连接：演示 iPhone（演示模式）")
     }
 
     func appendMarker(_ text: String) {
@@ -458,6 +457,11 @@ final class AppModel: ObservableObject {
             processCounts = pc
         }
     }
+}
+
+final class WeakModel: @unchecked Sendable {
+    weak var model: AppModel?
+    init(_ m: AppModel) { model = m }
 }
 
 /// 极简原子整数（后台过滤任务用来判断是否已过期）
