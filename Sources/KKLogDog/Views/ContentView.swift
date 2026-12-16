@@ -49,54 +49,8 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                model.isCapturing.toggle()
-            } label: {
-                Label(model.isCapturing ? "停止采集" : "开始采集",
-                      systemImage: model.isCapturing ? "stop.circle" : "record.circle")
-            }
-            .help(model.isCapturing ? "停止采集（⇧⌘R）" : "开始采集（⇧⌘R）")
-
-            Button {
-                model.isPaused.toggle()
-            } label: {
-                Label(model.isPaused ? "继续显示" : "暂停显示",
-                      systemImage: model.isPaused ? "play" : "pause")
-            }
-            .help("暂停刷新界面，后台继续采集（⌘P）")
-
-            Button {
-                model.clear()
-            } label: {
-                Label("清空", systemImage: "trash")
-            }
-            .help("清空日志（⌘K）")
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                model.showFind()
-            } label: {
-                Label("查找", systemImage: "magnifyingglass")
-            }
-            .help("在日志中查找并高亮（⌘F）")
-
-            Menu {
-                Button("导出筛选结果…") { FileActions.export(model, onlyFiltered: true) }
-                Button("导出全部日志…") { FileActions.export(model, onlyFiltered: false) }
-                Divider()
-                Button("导入日志文件…") { FileActions.importLog(model) }
-            } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
-            }
-            .help("导出 / 导入日志")
-
-            Button {
-                model.showDetail.toggle()
-            } label: {
-                Label("检查器", systemImage: "sidebar.right")
-            }
-            .help("显示/隐藏右侧详情（双击日志行也可打开）")
+        ToolbarItem(placement: .primaryAction) {
+            ToolbarActions(model: model)
         }
     }
 }

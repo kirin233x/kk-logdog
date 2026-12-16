@@ -8,7 +8,14 @@ struct FilterBar: View {
     @State private var showHelp = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            CaptureButton(model: model)
+            TintedIconButton(systemImage: model.isPaused ? "play.fill" : "pause.fill", tint: .orange,
+                             active: model.isPaused,
+                             help: model.isPaused ? "继续刷新显示（⌘P）" : "暂停刷新显示，后台继续采集（⌘P）") {
+                model.isPaused.toggle()
+            }
+            Divider().frame(height: 18).padding(.horizontal, 2)
             queryField
             processChips
             LevelPicker(level: $model.filter.minLevel)
@@ -128,8 +135,8 @@ struct LevelPicker: View {
                     Text(l == .debug ? "全部" : l.letter)
                         .font(.system(size: 11.5, weight: selected ? .bold : .medium, design: l == .debug ? .default : .monospaced))
                         .foregroundStyle(selected ? (l == .debug ? Color.primary : l.swiftUIColor) : Color.secondary)
-                        .frame(minWidth: l == .debug ? 36 : 22)
-                        .frame(height: 22)
+                        .frame(minWidth: l == .debug ? 36 : 24)
+                        .frame(height: 24)
                         .padding(.horizontal, 1)
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -143,7 +150,7 @@ struct LevelPicker: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.07)))
         .fixedSize()
     }
 }
@@ -152,21 +159,23 @@ struct ToggleChip: View {
     @Binding var isOn: Bool
     let label: String
     let help: String
+    @State private var hover = false
 
     var body: some View {
         Button {
             isOn.toggle()
         } label: {
             Text(label)
-                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                .frame(width: 26, height: 22)
-                .foregroundStyle(isOn ? Color.white : Color.secondary)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isOn ? Color.accentColor : Color.primary.opacity(0.07)))
+                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                .frame(width: 30, height: 28)
+                .foregroundStyle(isOn ? Color.white : Color.indigo)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isOn ? Color.indigo : Color.indigo.opacity(hover ? 0.2 : 0.1)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)
+        .onHover { hover = $0 }
     }
 }
 
@@ -256,7 +265,7 @@ struct FindBar: View {
                     .fixedSize()
             }
             .padding(.horizontal, 9)
-            .frame(height: 26)
+            .frame(height: 28)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color(nsColor: .textBackgroundColor).opacity(0.7))
@@ -275,11 +284,14 @@ struct FindBar: View {
                 navButton("chevron.up", help: "上一个（⇧⌘G）") { model.findStep(forward: false) }
                 navButton("chevron.down", help: "下一个（⌘G）") { model.findStep(forward: true) }
             }
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.07)))
+            .foregroundStyle(Color.orange)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.orange.opacity(0.12)))
             .disabled(find.count == 0)
 
-            Button("完成") { model.closeFind() }
-                .controlSize(.small)
+            TintedIconButton(systemImage: "xmark", tint: .gray, size: CGSize(width: 28, height: 28),
+                             help: "关闭查找（Esc）") {
+                model.closeFind()
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -309,7 +321,7 @@ struct FindBar: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .semibold))
-                .frame(width: 26, height: 22)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
