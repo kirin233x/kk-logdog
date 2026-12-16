@@ -66,7 +66,7 @@ struct LogTableView: NSViewRepresentable {
         model.onTableChange = { [weak c] ch in c?.apply(ch) }
         DispatchQueue.main.async {
             // 消息列铺满剩余宽度，窗口/检查器变化时跟着伸缩，不出现横向滚动
-            table.sizeLastColumnToFit()
+            c.fitLastColumn(table, to: scroll.contentView.bounds.width)
             c.apply(.reload)
         }
         return scroll
@@ -384,6 +384,30 @@ struct LogTableView: NSViewRepresentable {
             for n in names {
                 NotificationCenter.default.addObserver(self, selector: #selector(userScrolled), name: n, object: scroll)
             }
+            // 可见宽度变化（窗口缩放、侧边栏/检查器开合）时让消息列铺满，不出现横向滚动
+            scroll.contentView.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(clipResized),
+                                                   name: NSView.frameDidChangeNotification, object: scroll.contentView)
+        }
+
+        private var lastClipWidth: CGFloat = 0
+
+        @objc private func clipResized() {
+            guard let t = table, let clip = scroll?.contentView else { return }
+            let w = clip.bounds.width
+            guard abs(w - lastClipWidth) >= 1 else { return }
+            lastClipWidth = w
+            fitLastColumn(t, to: w)
+        }
+
+        func fitLastColumn(_ t: NSTableView, to width: CGFloat) {
+            guard width > 50,
+                  let last = t.tableColumns.last(where: { !$0.isHidden }) else { return }
+            let others = t.tableColumns.filter { !$0.isHidden && $0 !== last }
+            let used = others.reduce(0) { $0 + $1.width }
+            let spacing = t.intercellSpacing.width * CGFloat(others.count + 1)
+            let target = max(last.minWidth, floor(width - used - spacing))
+            if abs(last.width - target) >= 1 { last.width = target }
         }
 
         @objc private func userScrolled() {
