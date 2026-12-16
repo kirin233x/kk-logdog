@@ -13,7 +13,7 @@ enum AppCatalog {
     /// 阻塞调用，请在后台线程使用。兼容 ideviceinstaller 1.2（子命令）与 1.1（-l -o xml）两种语法。
     static func load(udid: String, network: Bool) -> Result<[AppInfo], Error> {
         guard ToolLocator.find("ideviceinstaller") != nil else {
-            return .failure(CatalogError("未找到 ideviceinstaller（brew install ideviceinstaller），仍可按进程名筛选"))
+            return .failure(CatalogError("未找到 ideviceinstaller，仍可按进程名筛选"))
         }
         var base = ["-u", udid]
         if network { base.append("-n") }

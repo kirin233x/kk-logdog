@@ -2,44 +2,96 @@ name: build
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write   # 推送 v* 标签时创建 Release
 
 jobs:
   macos:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Swift version
-        run: swift --version
+
+      - name: Versions
+        run: |
+          swift --version
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="1.0.0-$(git rev-parse --short HEAD)"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version: $V"
+
+      # 内置的 libimobiledevice 工具：从源码静态编译，按构建脚本内容缓存
+      - name: Cache bundled tools
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: build/tools
+          key: imd-tools-${{ runner.os }}-${{ hashFiles('scripts/build_tools.sh', 'scripts/patches/**') }}
+
+      - name: Build bundled tools (static, universal, macOS 13+)
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        run: |
+          brew list pkgconf >/dev/null 2>&1 || brew install pkgconf
+          ./scripts/build_tools.sh
+
+      - name: Verify bundled tools
+        run: |
+          for t in build/tools/*; do
+            echo "--- $t"
+            lipo -info "$t"
+            otool -L "$t" | tail -n +2
+            otool -l "$t" | grep -A3 LC_BUILD_VERSION | grep minos | sort -u
+          done
+          build/tools/idevicesyslog --version
+          arch -x86_64 build/tools/idevicesyslog --version || echo "(Rosetta 不可用，跳过 x86_64 运行检查)"
+          build/tools/ideviceinstaller --version
+          build/tools/idevice_id -l || true
+
       - name: Test core
         run: swift test
-      - name: Build universal app
-        run: UNIVERSAL=1 ./scripts/build_app.sh
-      - name: Zip
-        run: cd build && ditto -c -k --keepParent KKLogDog.app KKLogDog.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KKLogDog
-          path: build/KKLogDog.zip
+
+      - name: Build universal app (with bundled tools)
+        run: UNIVERSAL=1 BUILD="${GITHUB_RUN_NUMBER}" ./scripts/build_app.sh
+
+      - name: Make DMG
+        run: ./scripts/make_dmg.sh
+
       - name: Smoke test & screenshots (demo mode)
         continue-on-error: true
         run: |
+          APPDIR=build/KKLogDog.app
           defaults delete com.kk.logdog >/dev/null 2>&1 || true
-          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo > build/app.log 2>&1 &
+          $APPDIR/Contents/MacOS/KKLogDog --demo > build/app.log 2>&1 &
           sleep 12
           if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-1.png
           pkill -x KKLogDog || true
           sleep 1
           defaults write com.kk.logdog lastQuery 'proc:MyShop -image:UIKitCore json'
-          build/KKLogDog.app/Contents/MacOS/KKLogDog --demo >> build/app.log 2>&1 &
+          $APPDIR/Contents/MacOS/KKLogDog --demo >> build/app.log 2>&1 &
           sleep 10
           if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-2.png
           pkill -x KKLogDog || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KKLogDog-${{ env.VERSION }}-dmg
+          path: build/KKLogDog-*.dmg
+          compression-level: 0
+
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
           path: build/screenshot-*.png
           if-no-files-found: ignore
+
+      - name: Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/KKLogDog-*.dmg
+          generate_release_notes: true

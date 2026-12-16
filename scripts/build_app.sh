@@ -40,10 +40,25 @@ else
   echo "    (跳过图标)"
 fi
 
+TOOLS_DIR="${TOOLS_DIR:-build/tools}"
+if [[ -d "$TOOLS_DIR" ]] && ls "$TOOLS_DIR"/idevicesyslog >/dev/null 2>&1; then
+  echo "==> 内置 libimobiledevice 工具（$TOOLS_DIR）"
+  mkdir -p "$APP/Contents/Helpers"
+  cp "$TOOLS_DIR"/* "$APP/Contents/Helpers/"
+  chmod 755 "$APP/Contents/Helpers/"*
+  ls -la "$APP/Contents/Helpers"
+else
+  echo "==> 未内置工具（先运行 ./scripts/build_tools.sh 可打包进 App；否则使用 Homebrew 安装的版本）"
+fi
+
 echo "==> ad-hoc 签名"
-codesign --force --deep --sign - "$APP"
-codesign --verify --verbose=1 "$APP"
+# 先签内部的可执行文件，再签整个 App（不用 --deep）
+if [[ -d "$APP/Contents/Helpers" ]]; then
+  for f in "$APP/Contents/Helpers/"*; do codesign --force --sign - "$f"; done
+fi
+codesign --force --sign - "$APP"
+codesign --verify --deep --strict --verbose=1 "$APP"
 
 echo
 echo "完成：$APP"
-echo "安装：cp -R $APP /Applications/   或   make install"
+echo "安装：cp -R $APP /Applications/   或   make install   或   make dmg"

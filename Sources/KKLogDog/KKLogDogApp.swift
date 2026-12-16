@@ -61,6 +61,7 @@ struct KKLogDogApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 用 swift run 直接运行（非 .app）时也能正常显示窗口和菜单
+        ToolLocator.clearQuarantineOnBundledTools()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -77,12 +78,12 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("libimobiledevice") {
-                TextField("工具目录（留空自动查找）", text: $toolsDir, prompt: Text("/opt/homebrew/bin"))
+                TextField("自定义工具目录（留空使用内置）", text: $toolsDir, prompt: Text("/opt/homebrew/bin"))
                 toolStatus("idevicesyslog", required: true)
                 toolStatus("ideviceinfo", required: false)
                 toolStatus("ideviceinstaller", required: false)
-                Text("安装：brew install libimobiledevice ideviceinstaller")
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Text("App 已内置所需工具，无需额外安装。如需使用自己的版本，可在上面填写目录。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("显示") {
                 Stepper(value: $fontSize, in: 9...20, step: 0.5) {
@@ -112,7 +113,8 @@ struct SettingsView: View {
                 .foregroundStyle(path != nil ? .green : (required ? .red : .orange))
             Text(name).font(.system(.body, design: .monospaced))
             Spacer()
-            Text(path ?? "未找到").foregroundStyle(.secondary).font(.caption).lineLimit(1).truncationMode(.middle)
+            Text(path.map { ToolLocator.isBundled($0) ? "内置" : $0 } ?? "未找到")
+                .foregroundStyle(.secondary).font(.caption).lineLimit(1).truncationMode(.middle)
         }
     }
 }

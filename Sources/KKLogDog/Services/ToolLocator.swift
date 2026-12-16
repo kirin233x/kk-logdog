@@ -1,14 +1,21 @@
 import Foundation
 
-/// 查找 libimobiledevice 命令行工具。GUI 进程拿不到 shell 的 PATH，所以显式搜索常见目录。
+/// 查找 libimobiledevice 命令行工具。
+/// 优先级：设置里自定义的目录 > App 内置（Contents/Helpers）> Homebrew/MacPorts/PATH。
+/// GUI 进程拿不到 shell 的 PATH，所以显式搜索常见目录。
 enum ToolLocator {
     static let customDirKey = "toolsDirectory"
+
+    /// App 内置工具目录：KKLogDog.app/Contents/Helpers
+    static let bundledDir: String = Bundle.main.bundleURL
+        .appendingPathComponent("Contents/Helpers", isDirectory: true).path
 
     static var searchDirs: [String] {
         var dirs: [String] = []
         if let custom = UserDefaults.standard.string(forKey: customDirKey), !custom.isEmpty {
             dirs.append((custom as NSString).expandingTildeInPath)
         }
+        dirs.append(bundledDir)
         dirs += ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"]
         if let path = ProcessInfo.processInfo.environment["PATH"] {
             dirs += path.split(separator: ":").map(String.init)
@@ -23,6 +30,18 @@ enum ToolLocator {
             if fm.isExecutableFile(atPath: p) { return p }
         }
         return nil
+    }
+
+    static func isBundled(_ path: String) -> Bool { path.hasPrefix(bundledDir + "/") }
+
+    /// 从网上下载的 DMG 里拷出来的 App 带有隔离属性，内置工具可能被系统拦截；启动时去掉（失败无妨）
+    static func clearQuarantineOnBundledTools() {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(atPath: bundledDir) else { return }
+        for item in items {
+            let p = (bundledDir as NSString).appendingPathComponent(item)
+            removexattr(p, "com.apple.quarantine", 0)
+        }
     }
 
     struct Output {

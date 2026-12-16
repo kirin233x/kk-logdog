@@ -1,0 +1,11 @@
+# Backport of libimobiledevice commit 5ca453f (fix unbounded memory leak in os_trace relay, issue #1677)
+--- a/src/ostrace.c	2026-12-16 07:34:32.985578710 +0000
++++ b/src/ostrace.c	2026-12-16 07:34:32.987628781 +0000
+@@ -251,6 +251,7 @@
+ 			break;
+ 		}
+ 		oswt->cbfunc(buf, received, oswt->user_data);
++		free(buf);
+ 	}
+ 
+ 	if (oswt) {

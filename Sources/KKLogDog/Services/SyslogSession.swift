@@ -60,7 +60,7 @@ final class SyslogSession: @unchecked Sendable {
     private func launch() {
         guard !stopped else { return }
         guard let path = ToolLocator.find("idevicesyslog") else {
-            onState?(.failed("未找到 idevicesyslog，请先执行：brew install libimobiledevice"))
+            onState?(.failed("未找到 idevicesyslog（App 内置工具缺失，请重新下载安装）"))
             scheduleRestart(after: 5)
             return
         }
