@@ -135,6 +135,29 @@ enum ExportMenu {
         item("导出全部日志…", "square.and.arrow.up") { FileActions.export(model, onlyFiltered: false) }
         menu.addItem(.separator())
         item("导入日志文件…", "square.and.arrow.down") { FileActions.importLog(model) }
+        menu.addItem(.separator())
+
+        // 导出 App 沙盒数据（子菜单列出设备上的 App）
+        let sub = NSMenu()
+        let apps = model.apps.filter(\.isUser)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if apps.isEmpty {
+            let mi = NSMenuItem(title: model.appsLoading ? "正在读取 App 列表…" : (model.appsError ?? "没有读取到 App"),
+                                action: nil, keyEquivalent: "")
+            mi.isEnabled = false
+            sub.addItem(mi)
+        }
+        for app in apps {
+            let mi = NSMenuItem(title: "\(app.name)  —  \(app.bundleID)", action: #selector(MenuAction.run), keyEquivalent: "")
+            let a = MenuAction { model.exportAppData(app) }
+            mi.target = a
+            mi.representedObject = a
+            sub.addItem(mi)
+        }
+        let parent = NSMenuItem(title: "导出 App 数据（沙盒）", action: nil, keyEquivalent: "")
+        parent.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: nil)
+        parent.submenu = sub
+        menu.addItem(parent)
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }

@@ -22,6 +22,12 @@ struct KKLogDogApp: App {
                     .keyboardShortcut("s")
                 Button("导出全部日志…") { FileActions.export(model, onlyFiltered: false) }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                Divider()
+                Button(model.selectedApp.map { "导出「\($0.name)」的 App 数据…" } ?? "导出 App 数据…（先在左侧选择一个应用）") {
+                    if let app = model.selectedApp { model.exportAppData(app) }
+                }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(model.selectedApp == nil)
             }
             CommandGroup(replacing: .textEditing) {
                 Button("查找…") { model.showFind() }
@@ -89,6 +95,7 @@ struct SettingsView: View {
                 toolStatus("idevicesyslog", required: true)
                 toolStatus("ideviceinfo", required: false)
                 toolStatus("ideviceinstaller", required: false)
+                toolStatus("afcclient", required: false)
                 Text("App 已内置所需工具，无需额外安装。如需使用自己的版本，可在上面填写目录。")
                     .font(.caption).foregroundStyle(.secondary)
             }

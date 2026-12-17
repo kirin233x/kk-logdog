@@ -28,7 +28,7 @@ IDEVICEINSTALLER=1.2.0
 OPENSSL=3.5.10
 LIBZIP=1.12.1
 
-TOOLS_LIMD="idevicesyslog ideviceinfo idevice_id idevicepair"
+TOOLS_LIMD="idevicesyslog ideviceinfo idevice_id idevicepair afcclient"
 TOOLS_INST="ideviceinstaller"
 
 GH=https://github.com/libimobiledevice

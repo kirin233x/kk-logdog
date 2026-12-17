@@ -145,6 +145,8 @@ struct Sidebar: View {
             .tag(app.executable)
             .help("\(app.name)\n\(app.bundleID)\n进程：\(app.executable)")
             .contextMenu {
+                Button("导出 App 数据（沙盒）…") { model.exportAppData(app) }
+                Divider()
                 Button("复制包名") { copy(app.bundleID) }
                 Button("复制进程名") { copy(app.executable) }
             }

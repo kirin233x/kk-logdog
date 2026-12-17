@@ -7,6 +7,7 @@
 - 📦 **按 App 包名筛选**：左侧边栏列出设备上安装的 App 和日志里出现的进程，点一下只看它，⌘ 点击多选
 - 🔦 **⌘F 查找**：在当前结果里查找关键字/正则，橙色高亮所有命中，回车 / ⌘G 逐个跳转，显示「3 / 57」
 - ⚡ **高性能**：百万行不卡顿，后台多线程并行过滤，表格只渲染可见行
+- 🗂 **导出 App 数据**：把 App 的沙盒（Documents / Library / tmp）导出到 Mac，类似 `ios-deploy --download`
 - 💾 **导出 / 导入**：导出筛选结果或全部日志（文本 / JSON Lines），也能把导出文件或 idevicesyslog 原始输出再导入分析
 - 🎨 **现代 macOS 界面**：侧边栏 + 右侧检查器、深浅色自适应、级别徽章、进程名按颜色区分、错误行着色
 
@@ -25,7 +26,7 @@ App 体积只有几 MB，无任何第三方 Swift 依赖。
 
 ## 安装（下载 DMG 即可，无需安装任何其他东西）
 
-App 已**内置** `idevicesyslog / ideviceinfo / idevice_id / idevicepair / ideviceinstaller`（CI 从源码编译，arm64 + x86_64 通用，只依赖系统库和一同打包的 OpenSSL）。App 需要 macOS 14 及以上，不需要 Homebrew。
+App 已**内置** `idevicesyslog / ideviceinfo / idevice_id / idevicepair / afcclient / ideviceinstaller`（CI 从源码编译，arm64 + x86_64 通用，只依赖系统库和一同打包的 OpenSSL）。App 需要 macOS 14 及以上，不需要 Homebrew。
 
 1. 打开仓库的 **Actions** → 最新一次 `build` → 底部 Artifacts 下载 `KKLogDog-xxx-dmg`（GitHub 会套一层 zip，解压得到 `.dmg`）
    - 或者推送一个 `v*` 标签（如 `v1.0.0`），CI 会自动创建 **Release** 并直接附上 `.dmg`
@@ -71,6 +72,16 @@ make app      # 只构建 App；没有 build/tools 时会使用 Homebrew 安装�
 
 **右键日志行**可以一键：只看此进程 / 排除此进程 / 只看或排除 PID / 排除镜像 / 设置级别。
 
+## 导出 App 数据（沙盒）
+
+入口：侧边栏右键某个应用 →「导出 App 数据（沙盒）…」，或右上角导出按钮 → 「导出 App 数据」子菜单，或在侧边栏选中一个应用后按 ⌥⌘E。
+
+- **开发签名（Development）的包**：导出完整沙盒（Documents / Library / tmp）。
+- **开启了「文件共享」（`UIFileSharingEnabled`）的包**：只能导出 Documents。
+- **Ad-hoc / TestFlight / App Store 包**：系统不允许读取（没有 `get-task-allow`），会直接提示失败；除非包里开启了文件共享。
+
+个别文件读不出来时会跳过并继续，结束后显示失败的文件数。
+
 ## 快捷键
 
 | 快捷键 | 功能 |
@@ -87,6 +98,7 @@ make app      # 只构建 App；没有 build/tools 时会使用 Homebrew 安装�
 | ⌘R | 重启采集 |
 | ⌘S / ⇧⌘S | 导出筛选结果 / 全部 |
 | ⌘O | 导入日志文件 |
+| ⌥⌘E | 导出侧边栏选中应用的 App 数据 |
 | ⌘C | 复制选中行 |
 
 向上滚动会自动停止跟随，滚回底部（或点状态栏「跳到最新」）恢复。

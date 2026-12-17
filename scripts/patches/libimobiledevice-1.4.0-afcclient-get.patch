@@ -1,0 +1,21 @@
+--- a/tools/afcclient.c	2026-12-17 01:44:10.303046750 +0000
++++ b/tools/afcclient.c	2026-12-17 01:44:10.345977378 +0000
+@@ -830,7 +830,7 @@
+ 			} else {
+ 				snprintf(testpath, len, "%s/%s", srcpath, *p);
+ 			}
+-			uint8_t dst_is_root = strcmp(srcpath, "/") == 0;
++			uint8_t dst_is_root = strcmp(dstpath, "/") == 0;
+ 			size_t dst_len = dst_is_root ? (strlen(*p) + 2) : (strlen(dstpath) + 1 + strlen(*p) + 1);
+ 			char *newdst = (char *) malloc(dst_len);
+ 			if (dst_is_root) {
+@@ -839,8 +839,8 @@
+ 				snprintf(newdst, dst_len, "%s/%s", dstpath, *p);
+ 			}
+ 			if (!get_file(afc, testpath, newdst, force_overwrite, recursive_get)) {
++				/* keep going: one unreadable file must not abort the whole download */
+ 				succeed = 0;
+-				break;
+ 			}
+ 			free(testpath);
+ 			free(newdst);

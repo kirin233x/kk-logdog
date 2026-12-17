@@ -57,6 +57,7 @@ jobs:
           arch -x86_64 $H/idevicesyslog --version || echo "(Rosetta 不可用，跳过 x86_64 运行检查)"
           $H/ideviceinstaller --version
           $H/ideviceinfo --version
+          $H/afcclient --version
           $H/idevice_id -l || true
 
       - name: Test core
@@ -81,7 +82,7 @@ jobs:
         run: |
           APPDIR=build/KKLogDog.app
           defaults delete com.kk.logdog >/dev/null 2>&1 || true
-          $APPDIR/Contents/MacOS/KKLogDog --demo > build/app.log 2>&1 &
+          KKLOGDOG_DEMO_APPDATA=1 $APPDIR/Contents/MacOS/KKLogDog --demo > build/app.log 2>&1 &
           sleep 12
           if ! pgrep -x KKLogDog >/dev/null; then echo "::error::KKLogDog exited"; cat build/app.log; exit 1; fi
           screencapture -x build/screenshot-1.png

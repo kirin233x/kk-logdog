@@ -25,6 +25,7 @@ struct ContentView: View {
             // 表格始终是同一个视图实例（不能放进 if/else，否则会被重建）
             LogTableView(model: model)
                 .overlay { EmptyStateView(model: model) }
+                .overlay(alignment: .bottomTrailing) { AppDataCardContainer(state: model.appData) }
             Divider()
             StatusBar(model: model)
         }

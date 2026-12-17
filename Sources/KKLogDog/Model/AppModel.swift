@@ -83,6 +83,9 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(showDetail, forKey: "showInspector") }
     }
 
+    // MARK: 导出 App 数据
+    let appData = AppDataExport()
+
     // MARK: 查找（⌘F）
     let find = FindModel()
     private var findCancellable: AnyCancellable?
@@ -275,6 +278,11 @@ final class AppModel: ObservableObject {
         d.start()
         appendMarker("📱 设备已连接：演示 iPhone（演示模式）")
         loadApps()
+        if ProcessInfo.processInfo.environment["KKLOGDOG_DEMO_APPDATA"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                Task { @MainActor in self?.showDemoAppDataResult() }
+            }
+        }
         // 截图用：自动打开查找并定位
         if let q = ProcessInfo.processInfo.environment["KKLOGDOG_DEMO_FIND"], !q.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in

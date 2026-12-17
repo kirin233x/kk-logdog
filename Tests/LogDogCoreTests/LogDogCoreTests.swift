@@ -243,5 +243,7 @@ final class DeviceErrorTests: XCTestCase {
         XCTAssertNil(DeviceErrors.translate("[connected:00008030]"))
         XCTAssertNotNil(DeviceErrors.translate("ERROR: Could not start service com.apple.os_trace_relay."))
         XCTAssertFalse(DeviceErrors.translate("Could not start logger for udid 00008110-001")!.hasPrefix("Could"))
+        XCTAssertEqual(DeviceErrors.translate("No device found. Plug in a device or pass UDID with -u to wait for device to be available."),
+                       "找不到设备，请检查数据线连接")
     }
 }
