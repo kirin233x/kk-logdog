@@ -1,6 +1,20 @@
 # KK LogDog 🐶
 
-一个只在 macOS 上用的 **iOS 实时日志查看器**，体验对标 Android Studio 的 Logcat：
+> 在 Mac 上看 iPhone 的实时日志，用起来像 Android Studio 的 Logcat：拔线不丢日志，百万行不卡，过滤语法和 Logcat 一样。下载 DMG 就能用，不用装 Homebrew。
+
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-555) ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-F05138) ![Universal](https://img.shields.io/badge/arm64%20%2B%20x86__64-universal-blue)
+
+**English:** A Logcat-style live log viewer for iPhone, for macOS. Logs survive unplugging, a million lines stay smooth, and filtering works like the new Android Studio Logcat. The DMG bundles libimobiledevice, so there is nothing else to install.
+
+<!-- 截图占位：放一张带过滤和高亮的主界面截图到 docs/screenshot.png 后取消下一行注释 -->
+<!-- ![KK LogDog 主界面](docs/screenshot.png) -->
+
+## 为什么做
+
+做过 Android 的人习惯了 Logcat：插上手机就能看日志，边输边筛。iOS 这边要么开 Xcode，要么用控制台 App，拔一次线就得重来。LogDog 把 Logcat 的体验搬到 iOS 上。
+
+## 功能
+
 
 - 📱 **插拔不丢日志**：iPhone 断开后日志全部保留，重新连上自动继续采集，不用重新编译、不用重开 Xcode
 - 🔎 **强大的动态过滤**：关键字 / 正则 / 进程 / 包名 / PID / 级别 / 时间，边输边筛，支持排除
